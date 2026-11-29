@@ -8,6 +8,7 @@ use CraftCms\Cms\Entry\Data\EntryType;
 use CraftCms\Cms\Entry\Elements\Entry;
 use CraftCms\Cms\Field\Contracts\InputSchemaFieldInterface;
 use CraftCms\Cms\Field\Matrix;
+use CraftCms\Cms\FieldLayout\FieldLayout;
 use CraftCms\Cms\Gql\Data\GqlSchema;
 use CraftCms\Cms\Gql\Gql;
 use CraftCms\Cms\FieldLayout\FieldLayoutTab;
@@ -27,6 +28,8 @@ use GraphQL\Type\Definition\StringType;
 use Mcp\Exception\ToolCallException;
 use wmd\designfield\fields\Design;
 use wmd\designfield\services\Groups;
+use wmd\designfield\tests\fixtures\InstanceProfiledElement;
+use wmd\designfield\tests\fixtures\ProfiledElement;
 
 /**
  * An agent reads and writes Design values through Craft's own MCP element tools
@@ -62,6 +65,8 @@ final class McpSchemaTest extends PluginTestCase
                         // The same type has other options inside the page builder than on its own.
                         'blockTeam' => ['tone', 'columns'],
                         'pageBuilder:blockTeam' => ['tone', 'spacing'],
+                        // A plugin's own element type names this one (ProfiledElement::designProfile()).
+                        'fixtureItem' => ['glow', 'columns'],
                     ],
                 ] + parent::config();
             }
@@ -121,6 +126,45 @@ final class McpSchemaTest extends PluginTestCase
 
         // Reading knows the element: inside the page builder the block has tone and spacing.
         self::assertSame(['tone' => 'light', 'spacing' => 'normal'], $this->design('blockTeam'));
+    }
+
+    public function testAPluginElementsLayoutGetsItsProfileInTheInputSchema(): void
+    {
+        // A plugin's element fetches its layout by type: no entry type provides it, and
+        // core asks for the schema without an element.
+        $field = $this->layoutOf(ProfiledElement::class)->getFieldByHandle('design');
+
+        self::assertTrue($field->knowsItsProfile());
+        self::assertSame(['glow', 'columns'], array_keys($field->getInputSchema()['properties']));
+    }
+
+    public function testAnEntryTypeLayoutStillWins(): void
+    {
+        $blockCta = EntryTypes::getEntryTypeByHandle('blockCta');
+
+        // The layout an entry type provides.
+        $provided = $this->layoutOf(ProfiledElement::class);
+        $provided->provider = $blockCta;
+        self::assertSame(['tone', 'spacing', 'border', 'shade'], array_keys($provided->getFieldByHandle('design')->getInputSchema()['properties']));
+
+        // A copy that names no entry type but keeps the UID of the type's Design element,
+        // as the condition builder's copy does.
+        $copy = $this->layoutOf(ProfiledElement::class, $blockCta->getFieldLayout()->getFieldByHandle('design')->layoutElement->uid);
+        self::assertSame(['tone', 'spacing', 'border', 'shade'], array_keys($copy->getFieldByHandle('design')->getInputSchema()['properties']));
+    }
+
+    public function testATypeWithoutAStaticDesignProfileGetsTheFallbackProfile(): void
+    {
+        // What a field in no layout at all offers: the `*` profile, else every option.
+        $fallback = array_keys((new Design(['handle' => 'design']))->getInputSchema()['properties']);
+        self::assertSame(['tone', 'spacing', 'border', 'shade', 'columns', 'glow'], $fallback);
+
+        foreach ([Entry::class, InstanceProfiledElement::class] as $type) {
+            $field = $this->layoutOf($type)->getFieldByHandle('design');
+
+            self::assertFalse($field->knowsItsProfile(), $type);
+            self::assertSame($fallback, array_keys($field->getInputSchema()['properties']), $type);
+        }
     }
 
     public function testAnAgentReadsAValueChangesItAndReadsItBack(): void
@@ -258,6 +302,28 @@ final class McpSchemaTest extends PluginTestCase
         self::assertSame('{"tone":"dark","spacing":"normal","border":"off","shade":"soft"}', $resolve(['design' => $field->normalizeValue(['tone' => 'dark'], null)]));
         self::assertNull($resolve(['design' => null]));
         self::assertNull($resolve(null));
+    }
+
+    /**
+     * A layout for an element type that no entry type provides, holding the Design
+     * field, as a plugin fetches its element's layout by type.
+     *
+     * @param class-string $type
+     * @param string|null $elementUid The UID of the Design element, new when null
+     */
+    private function layoutOf(string $type, ?string $elementUid = null): FieldLayout
+    {
+        return FieldLayout::createFromConfig([
+            'type' => $type,
+            'tabs' => [[
+                'name' => 'Content',
+                'elements' => [array_filter([
+                    'type' => CustomField::class,
+                    'fieldUid' => Fields::getFieldByHandle('design')->uid,
+                    'uid' => $elementUid,
+                ])],
+            ]],
+        ]);
     }
 
     private function tools(): ElementTools

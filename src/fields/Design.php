@@ -34,6 +34,7 @@ use GraphQL\Type\Definition\Type;
 use Illuminate\Validation\Rule;
 use InvalidArgumentException;
 use Override;
+use ReflectionMethod;
 use stdClass;
 use wmd\designfield\events\DefinePanelGroups;
 use wmd\designfield\fields\conditions\DesignVariantConditionRule;
@@ -533,7 +534,8 @@ class Design extends Field implements InputSchemaFieldInterface, McpOutputFieldI
      * The options the field has where no element is at hand (the input schema, a
      * condition builder): one set per profile it can resolve to. That is its profile
      * setting, else the entry type whose layout it sits in, with that type's profiles
-     * per owner field (`{ownerField}:{type}`) first.
+     * per owner field (`{ownerField}:{type}`) first, else the profile the layout's
+     * element type names (`designProfile()`).
      *
      * @return list<array<string,Group>>
      *
@@ -569,7 +571,8 @@ class Design extends Field implements InputSchemaFieldInterface, McpOutputFieldI
 
     /**
      * Whether the field can tell which options it has without an element: it has a
-     * profile setting, or sits in the layout of a saved entry type.
+     * profile setting, sits in the layout of a saved entry type, or in the layout of
+     * an element type that names its profile.
      *
      * @return bool
      *
@@ -585,30 +588,64 @@ class Design extends Field implements InputSchemaFieldInterface, McpOutputFieldI
     // =========================================================================
 
     /**
-     * Handle of the entry type whose layout the field sits in, null when it is in none
-     * or the type is not saved yet.
+     * The type the field's profile is named after: the handle of the entry type whose
+     * layout the field sits in, else the profile the layout's element type names, null
+     * when it is in no layout, the entry type is not saved yet, or the element type
+     * names none.
      *
      * A condition builder works on a copy of the layout that names no entry type and
      * has another UID, so the type is then found by the UID of the field's own layout
      * element, which the copy keeps.
+     *
+     * A plugin's own element type (a menu item) has a layout no entry type provides.
+     * It names its profile with a static `designProfile(): string` method, asked only
+     * when no entry type is found, so the plugin needs no dependency on this one.
      */
     private function layoutType(): ?string
     {
-        $provider = $this->layoutElement?->getLayout()?->provider;
+        $layout = $this->layoutElement?->getLayout();
 
-        if ($provider instanceof EntryType) {
-            return $provider->handle;
+        if ($layout?->provider instanceof EntryType) {
+            return $layout->provider->handle;
         }
 
         $uid = $this->layoutElement?->uid;
 
-        if ($uid === null) {
+        if ($uid !== null) {
+            $handle = EntryTypes::getAllEntryTypes()
+                ->first(static fn(EntryType $type) => $type->getFieldLayout()->getElementByUid($uid) !== null)
+                ?->handle;
+
+            if ($handle !== null) {
+                return $handle;
+            }
+        }
+
+        return self::elementTypeProfile($layout?->type);
+    }
+
+    /**
+     * The profile an element type names with a public static `designProfile()`, null
+     * when it has no such method or names none.
+     *
+     * Asked by reflection: `is_callable()` is true for any method of a Craft element
+     * class, whose `__callStatic()` hands it to the element query.
+     */
+    private static function elementTypeProfile(?string $type): ?string
+    {
+        if ($type === null || !method_exists($type, 'designProfile')) {
             return null;
         }
 
-        return EntryTypes::getAllEntryTypes()
-            ->first(static fn(EntryType $type) => $type->getFieldLayout()->getElementByUid($uid) !== null)
-            ?->handle;
+        $method = new ReflectionMethod($type, 'designProfile');
+
+        if (!$method->isStatic() || !$method->isPublic() || $method->isAbstract() || $method->getNumberOfRequiredParameters() > 0) {
+            return null;
+        }
+
+        $profile = $method->invoke(null);
+
+        return is_string($profile) && $profile !== '' ? $profile : null;
     }
 
     /**
