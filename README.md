@@ -65,6 +65,26 @@ php artisan craft:plugin:install design-field
 - A **profile** says which groups a block shows, and is picked per element, most specific first: `field:type` for a nested entry in one builder (`pageBuilder:blockTeam`), then the entry type handle, then `*`. A profile chosen in the field settings overrides the matching.
 - A profile can override a shared group for its block (`'columns' => ['default' => '4']`), or define a group of its own, typically the block's **layout list** (`'variant' => ['options' => [...]]`).
 
+### A plugin's own element
+
+A plugin's element type (a menu item, say) has no entry type, so its profile cannot be matched by an entry type handle. The element type names it twice, the same name in both places:
+
+```php
+// With the element at hand: rendering, the editor, MCP's elements_get.
+public function getType(): object
+{
+    return (object)['handle' => 'menuItem'];
+}
+
+// Without one: MCP's input schema (elements_field_schema, elements_create, elements_update).
+public static function designProfile(): string
+{
+    return 'menuItem';
+}
+```
+
+Neither is an interface of this plugin, so the plugin that owns the element needs no dependency on this one. Give both the same name: with only one, the element is read with one profile and written through MCP with another. `designProfile()` must be public and static, and should answer a constant, since it is asked each time a schema is built. It is asked only for a layout that no entry type has, so an entry type's layout keeps its own profile. A profile chosen in the field settings wins over both, as it wins over an entry type; without either method the element gets `*`.
+
 ## Configuration
 
 The configuration is one file, `config/craft/design-field.php`:
