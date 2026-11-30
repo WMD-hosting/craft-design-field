@@ -1,6 +1,6 @@
 # Release Notes for Design Field
 
-## Unreleased
+## 2.0.0-beta.11 - 2026-11-30
 
 ### Added
 - A plugin's own element type can name its profile with a public static `designProfile(): string` method (README, "A plugin's own element"). Where no element is at hand, the field asks it for a layout that no entry type has, so the input schema of Craft's MCP offers that profile's options and an agent can write them. They were refused as unknown, since the schema offered the `*` profile's. An entry type's layout keeps its own profile, and the plugin that owns the element needs no dependency on this one.
