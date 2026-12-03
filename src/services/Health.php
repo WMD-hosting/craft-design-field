@@ -40,6 +40,7 @@ class Health
         private readonly Groups $groups,
         private readonly TemplateChecker $templateChecker,
         private readonly EntryTypes $entryTypes,
+        private readonly ElementProfiles $elementProfiles,
         private readonly Fields $fields,
         private readonly SettingsFile $settingsFile,
     ) {
@@ -99,12 +100,13 @@ class Health
             return [];
         }
 
+        $elementNames = $this->elementProfiles->names();
         $findings = [];
         $quiet = [];
         $dead = [];
 
         foreach ($raw as $finding) {
-            $block = $this->entryTypes->getEntryTypeByHandle($finding['profile'])?->name ?? $finding['profile'];
+            $block = $this->entryTypes->getEntryTypeByHandle($finding['profile'])?->name ?? $elementNames[$finding['profile']] ?? $finding['profile'];
             $groups = $registry->groupsFor($finding['profile']);
             $option = isset($finding['group']) ? ($groups[$finding['group']]->label ?? $registry->groups[$finding['group']]->label ?? $finding['group']) : '';
 
@@ -184,7 +186,7 @@ class Health
         $known = $this->_knownProfiles();
         $unknown = array_values(array_filter($registry->profileNames(), static fn(string $name) => !isset($known[$name])));
 
-        return $unknown === [] ? [] : [$this->_finding(self::ERROR, 'Profiles that match no entry type or Matrix entry type: ' . $this->_list($unknown))];
+        return $unknown === [] ? [] : [$this->_finding(self::ERROR, 'Profiles that match no entry type, Matrix entry type or plugin element type: ' . $this->_list($unknown))];
     }
 
     /**
@@ -283,14 +285,15 @@ class Health
     }
 
     /**
-     * Names a profile can have on this install: `*`, every entry type, and
-     * `{matrixField}:{type}` for the entry types of each Matrix field.
+     * Names a profile can have on this install: `*`, every entry type,
+     * `{matrixField}:{type}` for the entry types of each Matrix field, and what
+     * plugins' own element types name (`designProfile()`).
      *
      * @return array<string,true>
      */
     private function _knownProfiles(): array
     {
-        $known = [Registry::FALLBACK_PROFILE => true];
+        $known = [Registry::FALLBACK_PROFILE => true] + array_fill_keys(array_keys($this->elementProfiles->names()), true);
 
         foreach ($this->entryTypes->getAllEntryTypes() as $type) {
             $known[$type->handle] = true;

@@ -34,7 +34,6 @@ use GraphQL\Type\Definition\Type;
 use Illuminate\Validation\Rule;
 use InvalidArgumentException;
 use Override;
-use ReflectionMethod;
 use stdClass;
 use wmd\designfield\events\DefinePanelGroups;
 use wmd\designfield\fields\conditions\DesignVariantConditionRule;
@@ -43,6 +42,7 @@ use wmd\designfield\helpers\Registry;
 use wmd\designfield\http\SettingsScreen;
 use wmd\designfield\models\DesignValue;
 use wmd\designfield\models\Group;
+use wmd\designfield\services\ElementProfiles;
 use wmd\designfield\services\Groups;
 use wmd\designfield\services\Usage;
 use wmd\designfield\web\controls\PresetBlock;
@@ -621,31 +621,7 @@ class Design extends Field implements InputSchemaFieldInterface, McpOutputFieldI
             }
         }
 
-        return self::elementTypeProfile($layout?->type);
-    }
-
-    /**
-     * The profile an element type names with a public static `designProfile()`, null
-     * when it has no such method or names none.
-     *
-     * Asked by reflection: `is_callable()` is true for any method of a Craft element
-     * class, whose `__callStatic()` hands it to the element query.
-     */
-    private static function elementTypeProfile(?string $type): ?string
-    {
-        if ($type === null || !method_exists($type, 'designProfile')) {
-            return null;
-        }
-
-        $method = new ReflectionMethod($type, 'designProfile');
-
-        if (!$method->isStatic() || !$method->isPublic() || $method->isAbstract() || $method->getNumberOfRequiredParameters() > 0) {
-            return null;
-        }
-
-        $profile = $method->invoke(null);
-
-        return is_string($profile) && $profile !== '' ? $profile : null;
+        return ElementProfiles::of($layout?->type);
     }
 
     /**
