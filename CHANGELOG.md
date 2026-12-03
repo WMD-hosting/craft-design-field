@@ -1,5 +1,12 @@
 # Release Notes for Design Field
 
+## 2.0.0-beta.12 - 2026-12-03
+
+### Fixed
+- `design-field:check` and the settings page know the profile a plugin's own element type names with `designProfile()` (README, "A plugin's own element"). It was reported as an error, "Profiles that match no entry type or Matrix entry type", unless an entry type happened to have the same handle. A profile no registered element type names is still reported, and the message now says "no entry type, Matrix entry type or plugin element type".
+- The template check covers such a profile as it covers an entry type's, where the element has a template folder (`templateCheck.blocks`), and lists it as a note where it has none.
+- The settings page and the template check call such an element by its type's name ("Menu item"), not by the profile's.
+
 ## 2.0.0-beta.11 - 2026-11-30
 
 ### Added
