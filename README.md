@@ -76,14 +76,15 @@ public function getType(): object
     return (object)['handle' => 'menuItem'];
 }
 
-// Without one: MCP's input schema (elements_field_schema, elements_create, elements_update).
+// Without one: MCP's input schema (elements_field_schema, elements_create, elements_update),
+// design-field:check and the settings page.
 public static function designProfile(): string
 {
     return 'menuItem';
 }
 ```
 
-Neither is an interface of this plugin, so the plugin that owns the element needs no dependency on this one. Give both the same name: with only one, the element is read with one profile and written through MCP with another. `designProfile()` must be public and static, and should answer a constant, since it is asked each time a schema is built. It is asked only for a layout that no entry type has, so an entry type's layout keeps its own profile. A profile chosen in the field settings wins over both, as it wins over an entry type; without either method the element gets `*`.
+Neither is an interface of this plugin, so the plugin that owns the element needs no dependency on this one. Give both the same name: with only one, the element is read with one profile and written through MCP with another, and without `designProfile()` the configuration check reports the profile as one that matches nothing. `designProfile()` must be public and static, and should answer a constant, since it is asked each time a schema is built and each time the configuration is checked. A schema asks it only for a layout that no entry type has, so an entry type's layout keeps its own profile. The check and the settings page ask every registered element type, so a profile of a plugin that is switched off is reported until the plugin is back on; there the element goes by its `displayName()`. A profile chosen in the field settings wins over both, as it wins over an entry type; without either method the element gets `*`.
 
 ## Configuration
 
@@ -323,7 +324,7 @@ It reads `design.x`, `design.has('x')`, `design.get('x')`, `design.classes('x', 
 
 ```php
 'templateCheck' => [
-    'blocks' => '_blocks/{type}',          // a block's templates; {type} is the entry type handle
+    'blocks' => '_blocks/{type}',          // a block's templates; {type} is the entry type handle, or the profile a plugin's element names
     'everyBlock' => ['_blocks/_render'],   // rendered for every block (the dispatcher)
     'code' => ['app'],                     // PHP that reads options too
 ],

@@ -25,6 +25,7 @@ class TemplateChecker
     public function __construct(
         private readonly Groups $groups,
         private readonly EntryTypes $entryTypes,
+        private readonly ElementProfiles $elementProfiles,
     ) {
     }
 
@@ -153,7 +154,8 @@ class TemplateChecker
     }
 
     /**
-     * Profiles that name an entry type, by that type: its option handles and layout keys.
+     * Profiles that name an entry type, by that type, and those a plugin's element type
+     * names (`designProfile()`): its option handles and layout keys.
      * A `field:type` profile counts for its type, merged with the type's own profile.
      *
      * @param Registry $registry
@@ -162,10 +164,11 @@ class TemplateChecker
     private function _profiles(Registry $registry): array
     {
         $profiles = [];
+        $elementNames = $this->elementProfiles->names();
 
         foreach ($registry->profiles as $name => $groups) {
             $type = str_contains($name, ':') ? substr($name, strrpos($name, ':') + 1) : $name;
-            if ($type === Registry::FALLBACK_PROFILE || $this->entryTypes->getEntryTypeByHandle($type) === null) {
+            if ($type === Registry::FALLBACK_PROFILE || ($this->entryTypes->getEntryTypeByHandle($type) === null && !isset($elementNames[$type]))) {
                 continue;
             }
             $layouts = isset($groups['variant']) ? array_map('strval', array_keys($groups['variant']->options)) : [];

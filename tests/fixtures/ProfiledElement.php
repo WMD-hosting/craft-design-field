@@ -11,6 +11,11 @@ use CraftCms\Cms\Element\Element;
  */
 final class ProfiledElement extends Element
 {
+    public static function displayName(): string
+    {
+        return 'Fixture item';
+    }
+
     public static function designProfile(): string
     {
         return 'fixtureItem';

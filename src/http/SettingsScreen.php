@@ -40,6 +40,7 @@ use wmd\designfield\helpers\StyleChoices;
 use wmd\designfield\helpers\UsageReport;
 use wmd\designfield\models\DesignValue;
 use wmd\designfield\models\Group;
+use wmd\designfield\services\ElementProfiles;
 use wmd\designfield\services\Groups;
 use wmd\designfield\services\Health;
 use wmd\designfield\services\SettingsFile;
@@ -113,6 +114,7 @@ class SettingsScreen
         private readonly Health $health,
         private readonly Usage $usage,
         private readonly EntryTypes $entryTypes,
+        private readonly ElementProfiles $elementProfiles,
         private readonly Fields $fields,
         private readonly GeneralConfig $generalConfig,
         private readonly SettingsFile $settingsFile,
@@ -863,7 +865,8 @@ class SettingsScreen
 
     /**
      * Every profile with the name of its block, by name: `blockTeam` is "Team",
-     * `pageBuilder:blockTeam` is "Team (in Page builder)", `*` is every other block.
+     * `pageBuilder:blockTeam` is "Team (in Page builder)", a plugin's element is its type's
+     * name, `*` is every other block.
      *
      * @param Registry $registry
      * @return array<string,string> Profile name => label
@@ -871,12 +874,13 @@ class SettingsScreen
     private function blockLabels(Registry $registry): array
     {
         $labels = [];
+        $elementNames = $this->elementProfiles->names();
 
         foreach ($registry->profileNames() as $name) {
             [$owner, $type] = str_contains($name, ':') ? explode(':', $name, 2) : [null, $name];
             $label = $name === Registry::FALLBACK_PROFILE
                 ? 'Every other block (*)'
-                : ($this->entryTypes->getEntryTypeByHandle($type)?->name ?? $type);
+                : ($this->entryTypes->getEntryTypeByHandle($type)?->name ?? $elementNames[$type] ?? $type);
 
             $labels[$name] = $owner === null ? $label : sprintf('%s (in %s)', $label, $this->fields->getFieldByHandle($owner)?->name ?? $owner);
         }
