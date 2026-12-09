@@ -1,6 +1,6 @@
 # Release Notes for Design Field
 
-## Unreleased
+## 2.0.0-beta.16 - 2026-12-09
 
 ### Added
 - The settings page has a **Colours** tab: each choice of an option with a `contrast` setting (a Section tone's Brand primary, Surface…) drawn as a section with a heading, body text, a link and two buttons, in the site's colours and in each of `colorSchemes`. Each sample has the check's verdict and ratio: it is painted in the colours `design-field:check` measures, and the check and the tab read one measurement, so a choice fails on the tab exactly where the check fails it. **Count the blocks that use each choice** adds "Used by N blocks" under each, read as the check reads stored choices: every site, drafts and the blocks of a page's draft, not revisions (README, "The settings page").
