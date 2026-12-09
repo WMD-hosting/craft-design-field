@@ -200,6 +200,17 @@ final class ContrastTest extends TestCase
         self::assertFalse($pairs['accent']['pass']);
     }
 
+    public function testAChoiceIsPaintedInTheTextColourItIsMeasuredIn(): void
+    {
+        // The Colours tab draws a sample in these: the named colour, not the text-fg class.
+        $options = ['accent' => ['label' => 'Accent', 'bg' => 'bg-accent', 'text' => 'text-fg']];
+        $named = $this->check($options, ['text' => ['accent' => 'accent-fg']], ['accent-fg' => '#000'] + self::COLORS)['accent'];
+
+        self::assertSame(['#000000'], $named['text']);
+        self::assertSame(['#0ea5e9'], $named['fill']);
+        self::assertSame(['#111827'], $this->check($options, true)['accent']['text']);
+    }
+
     public function testANamedTextColourThatCannotBeReadFailsInsteadOfPassing(): void
     {
         $options = ['accent' => ['bg' => 'bg-accent', 'text' => 'text-fg']];
@@ -235,6 +246,73 @@ final class ContrastTest extends TestCase
      * @param array{fill:string,text:string}|null $page
      * @return array<string,array<string,mixed>> Result per choice key
      */
+    public function testEachResultHoldsTheColoursItWasMeasuredIn(): void
+    {
+        $results = $this->check([
+            'primary' => ['bg' => 'bg-primary', 'text' => 'text-primary-fg'],
+            'gradient' => ['bg' => 'bg-brand-gradient', 'text' => 'text-white/70'],
+            'mystery' => ['bg' => 'bg-brand-sunset', 'text' => 'text-white'],
+        ], true);
+
+        self::assertSame(['#4f46e5'], $results['primary']['fill']);
+        self::assertSame(['#ffffff'], $results['primary']['text']);
+        // Every stop of a gradient; see-through text as written, for the browser to lay over the fill.
+        self::assertSame(['#4f46e5', '#0ea5e9'], $results['gradient']['fill']);
+        self::assertSame(['rgb(255 255 255 / 0.7)'], $results['gradient']['text']);
+        // Nothing to draw where nothing was measured.
+        self::assertSame([], $results['mystery']['fill']);
+        self::assertSame([], $results['mystery']['text']);
+
+        // A see-through fill is drawn as it lies on the page fill, which is what was measured.
+        $onBlack = $this->check(['tint' => ['bg' => 'bg-primary/10', 'text' => 'text-primary'], 'plain' => 'py-8'], true, page: ['fill' => '#000000', 'text' => '#ffffff']);
+        self::assertSame(['#080717'], $onBlack['tint']['fill']);
+        self::assertSame(['#000000'], $onBlack['plain']['fill']);
+        self::assertSame(['#ffffff'], $onBlack['plain']['text']);
+    }
+
+    public function testARatioReadsAsTheCheckPrintsIt(): void
+    {
+        self::assertSame('4.49', Contrast::shown(4.4999), 'rounded down: a near miss never reads as a pass');
+        self::assertSame('4.50', Contrast::shown(4.5));
+        self::assertSame('21.00', Contrast::shown(21.0));
+        self::assertSame('#0b1020', Contrast::css(Contrast::parse('#0b1020')));
+        self::assertSame('rgb(0 0 0 / 0.5)', Contrast::css([0.0, 0.0, 0.0, 0.5]));
+    }
+
+    public function testEveryOptionIsCheckedInTheSiteColoursAndEachScheme(): void
+    {
+        $tone = Group::fromConfig('tone', ['label' => 'Section tone', 'contrast' => true], ['plain' => 'bg-bg text-fg', 'primary' => 'bg-primary text-primary-fg']);
+        $spacing = Group::fromConfig('spacing', [], ['tight' => 'py-4']);
+        $broken = Group::fromConfig('variant', ['label' => 'Layout', 'contrast' => 'yes'], ['band' => 'bg-accent text-white']);
+
+        $measured = Contrast::schemes(['tone' => $tone, 'spacing' => $spacing, 'blockCta/variant' => $broken], [
+            'colors' => self::COLORS,
+            'colorSchemes' => ['dark' => ['bg' => '#0b1020']],
+        ]);
+
+        self::assertNull($measured['error']);
+        self::assertSame(['', 'dark'], $measured['schemes']);
+        self::assertSame(['tone', 'blockCta/variant'], array_keys($measured['groups']), 'an option without the setting is not checked');
+        self::assertSame(['', 'dark'], array_keys($measured['groups']['tone']['schemes']));
+        self::assertTrue($measured['groups']['tone']['schemes']['']['results'][0]['pass']);
+        // The dark scheme forgot to lighten the text: dark on dark.
+        self::assertFalse($measured['groups']['tone']['schemes']['dark']['results'][0]['pass']);
+        self::assertSame(['#0b1020'], $measured['groups']['tone']['schemes']['dark']['results'][0]['fill']);
+        self::assertStringContainsString('“contrast” is true or an array', (string)$measured['groups']['blockCta/variant']['error']);
+        self::assertSame([], $measured['groups']['blockCta/variant']['schemes']);
+        self::assertSame('Layout (blockCta)', Contrast::name('blockCta/variant', $broken));
+    }
+
+    public function testColoursOfTheWrongTypeAreReadOnlyWhenAnOptionAsks(): void
+    {
+        $tone = Group::fromConfig('tone', ['contrast' => true], ['plain' => 'bg-bg text-fg']);
+        $spacing = Group::fromConfig('spacing', [], ['tight' => 'py-4']);
+
+        self::assertSame(['error' => null, 'schemes' => [], 'groups' => []], Contrast::schemes(['spacing' => $spacing], ['colors' => 'oops']));
+        self::assertSame('“colors” in the configuration is not an array, so no contrast is checked.', Contrast::schemes(['tone' => $tone], ['colors' => 'oops'])['error']);
+        self::assertSame('“colorSchemes” in the configuration is not an array, so no contrast is checked.', Contrast::schemes(['tone' => $tone], ['colors' => self::COLORS, 'colorSchemes' => 'dark'])['error']);
+    }
+
     private function check(array $raw, mixed $setting, ?array $colors = null, ?array $page = null): array
     {
         $group = Group::fromConfig('tone', [], $raw);

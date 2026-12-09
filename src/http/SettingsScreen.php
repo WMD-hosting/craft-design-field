@@ -27,14 +27,17 @@ use CraftCms\Cms\Ui\Nodes\Group as GroupNode;
 use CraftCms\Cms\Ui\Nodes\Heading;
 use CraftCms\Cms\Ui\Nodes\MarkdownContent;
 use CraftCms\Cms\Ui\Nodes\Table;
+use CraftCms\Cms\Ui\Nodes\TemplateContent;
 use CraftCms\Cms\Ui\Ui;
 use CraftCms\Cms\Ui\UiContext;
 use DateTimeImmutable;
+use Generator;
 use Illuminate\Http\Request;
 use InvalidArgumentException;
 use wmd\designfield\fields\Design;
 use wmd\designfield\helpers\InputOverrides;
 use wmd\designfield\helpers\Registry;
+use wmd\designfield\helpers\SchemeGallery;
 use wmd\designfield\helpers\SettingsRows;
 use wmd\designfield\helpers\StyleChoices;
 use wmd\designfield\helpers\UsageReport;
@@ -44,14 +47,15 @@ use wmd\designfield\services\ElementProfiles;
 use wmd\designfield\services\Groups;
 use wmd\designfield\services\Health;
 use wmd\designfield\services\SettingsFile;
+use wmd\designfield\services\StoredValues;
 use wmd\designfield\services\Usage;
 use wmd\designfield\web\controls\BlockPicker;
 use wmd\designfield\web\controls\PresetBlock;
 
 /**
  * The plugin's settings page (Settings → Plugins → Design Field): the configuration
- * check, looks, the preview of a block's panel, presets and the usage report, each on
- * its own tab. It
+ * check, looks, the preview of a block's panel, presets, the usage report and the
+ * colours the contrast check measures, each on its own tab. It
  * opens with admin changes off; what it writes, it writes only where they are allowed,
  * and only site files: the Looks and Presets tabs, and "Customize this block" on the
  * Preview tab, save to the settings file beside the config file (services/SettingsFile),
@@ -75,7 +79,7 @@ class SettingsScreen
     /**
      * The tabs in nav order: `?tab=` value => label. The first is the default.
      */
-    public const TABS = ['configuration' => 'Configuration', 'looks' => 'Looks', 'preview' => 'Preview', 'presets' => 'Presets', 'usage' => 'Usage'];
+    public const TABS = ['configuration' => 'Configuration', 'looks' => 'Looks', 'preview' => 'Preview', 'presets' => 'Presets', 'usage' => 'Usage', 'colours' => 'Colours'];
 
     /**
      * Path of the Preview tab's panel in its Ui.
@@ -118,6 +122,7 @@ class SettingsScreen
         private readonly Fields $fields,
         private readonly GeneralConfig $generalConfig,
         private readonly SettingsFile $settingsFile,
+        private readonly StoredValues $storedValues,
     ) {
     }
 
@@ -181,6 +186,7 @@ class SettingsScreen
 
         $ui ??= Ui::make(match ($tab) {
             'usage' => $this->usageNodes($request),
+            'colours' => $this->coloursNodes($request),
             'preview' => [Callout::make('preview-error', 'The preview needs a configuration that builds: see the Configuration tab.')->variant('danger')],
             'looks', 'presets' => [Callout::make("$tab-error", 'This tab needs a configuration that builds: see the Configuration tab.')->variant('danger')],
             default => $this->configurationNodes(),
@@ -1069,6 +1075,74 @@ class SettingsScreen
         }
 
         return $nodes;
+    }
+
+    /**
+     * Each choice the contrast check measures, drawn as a sample section in the colours
+     * it measured, with the check's verdict ({@see SchemeGallery}). Which blocks use each
+     * choice is counted only when asked (`run=1`): it reads every stored value, drafts
+     * included, as `design-field:check` does.
+     *
+     * @param Request $request
+     * @return list<Node>
+     */
+    private function coloursNodes(Request $request): array
+    {
+        $nodes = [
+            MarkdownContent::make('colours-intro', 'Each choice of an option with a `contrast` setting, drawn as a section: a heading, body text, a link and two buttons on its fill. The colours are the ones `design-field:check` measures (`colors`, `pageColors` and each of `colorSchemes`), so a choice that fails here fails the check and stops a deploy that runs it. The badge is the text on the fill; a solid button swaps the two, which gives the same ratio (on a gradient, at least the badge\'s).'),
+        ];
+
+        try {
+            $registry = $this->groups->getRegistry();
+        } catch (InvalidArgumentException $e) {
+            return [...$nodes, Callout::make('colours-error', 'This tab needs a configuration that builds: ' . $e->getMessage())->variant('danger')];
+        }
+
+        $measured = $this->health->contrast($registry);
+
+        if ($measured['error'] !== null) {
+            return [...$nodes, Callout::make('colours-error', 'Contrast: ' . $measured['error'])->variant('danger')];
+        }
+
+        if ($measured['groups'] === []) {
+            return [...$nodes, Callout::make('colours-none', 'No option has a `contrast` setting, so there is nothing to draw. Add `\'contrast\' => true` to an option whose choices set a fill and a text colour, and name its colours in `colors` (README, “Contrast check”).')->variant('info')];
+        }
+
+        $options = SchemeGallery::cards($measured);
+        $failing = SchemeGallery::failing($options);
+        $nodes[] = $failing === 0
+            ? Callout::make('colours-verdict', 'Every choice reads at its minimum contrast in every scheme.')->variant('success')
+            : Callout::make('colours-verdict', ($failing === 1 ? 'One sample fails' : "$failing samples fail") . ': `design-field:check` fails on them too.')->variant('danger');
+
+        $counts = null;
+        if ($request->boolean('run')) {
+            $groups = array_map(static fn(array $entry) => $entry['group'], $measured['groups']);
+            $counts = SchemeGallery::count($this->storedRows(), $groups);
+        } else {
+            $nodes[] = MarkdownContent::make('colours-run', sprintf('[Count the blocks that use each choice](<%s>) (reads every block on every site, drafts included)', self::url('colours', ['run' => 1])));
+        }
+
+        $i = 0;
+        foreach ($options as $where => $option) {
+            $i++;
+            $nodes[] = Heading::make("colours-$i-heading", $option['name'])
+                ->description(sprintf('%d %s, in %s', count($option['cards']), count($option['cards']) === 1 ? 'choice' : 'choices', implode(', ', array_map(static fn(string $scheme) => $scheme === '' ? 'the site’s colours' : "scheme “{$scheme}”", $measured['schemes']))));
+            $nodes[] = TemplateContent::make("colours-$i", SchemeGallery::html($option, $counts === null ? null : ($counts[$where] ?? [])))->trusted();
+        }
+
+        return $nodes;
+    }
+
+    /**
+     * Every stored value as {@see SchemeGallery::count()} reads it.
+     *
+     * @return Generator<int,array{id:int,draft:bool,value:DesignValue}>
+     */
+    private function storedRows(): Generator
+    {
+        foreach ($this->storedValues->each() as $stored) {
+            yield ['id' => (int)$stored['element']->id, 'draft' => $stored['draft'], 'value' => $stored['value']];
+        }
     }
 
     /**

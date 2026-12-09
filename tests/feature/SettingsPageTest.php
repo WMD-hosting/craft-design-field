@@ -13,6 +13,7 @@ use CraftCms\Cms\Plugin\Testing\PluginTestCase;
 use CraftCms\Cms\Section\Data\Section;
 use CraftCms\Cms\Section\Data\SectionSiteSettings;
 use CraftCms\Cms\Section\Enums\SectionType;
+use CraftCms\Cms\Support\Facades\Drafts;
 use CraftCms\Cms\Support\Facades\Elements;
 use CraftCms\Cms\Support\Facades\EntryTypes;
 use CraftCms\Cms\Support\Facades\Fields;
@@ -24,6 +25,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use wmd\designfield\fields\Design;
 use wmd\designfield\services\Groups;
+use wmd\designfield\services\Health;
 use wmd\designfield\services\Usage;
 
 /**
@@ -73,7 +75,7 @@ final class SettingsPageTest extends PluginTestCase
         $props = self::props($this->get(self::URL));
 
         self::assertSame('Design Field', $props->title);
-        self::assertSame(['Configuration', 'Looks', 'Preview', 'Presets', 'Usage'], array_column($props->subnav, 'label'));
+        self::assertSame(['Configuration', 'Looks', 'Preview', 'Presets', 'Usage', 'Colours'], array_column($props->subnav, 'label'));
         self::assertSame(['Configuration'], array_column(array_filter($props->subnav, static fn(object $item) => $item->selected), 'label'));
         self::assertStringEndsWith('settings/plugins/design-field?tab=usage', $props->subnav[4]->url ?? $props->subnav[4]->href);
         self::assertObjectNotHasProperty('submit', $props, 'nothing to save');
@@ -188,6 +190,111 @@ final class SettingsPageTest extends PluginTestCase
         self::assertSame('info', self::nodes(self::props($this->get(self::URL . '?tab=usage&run=1')))['usage-none']->props->variant);
     }
 
+    public function testTheColoursTabDrawsEachToneWithTheChecksVerdict(): void
+    {
+        $this->useContrast();
+        $this->createPages();
+
+        $props = self::props($this->get(self::URL . '?tab=colours'));
+        $nodes = self::nodes($props);
+
+        self::assertSame(['Colours'], array_column(array_filter($props->subnav, static fn(object $item) => $item->selected), 'label'));
+        self::assertObjectNotHasProperty('submit', $props, 'nothing to save');
+
+        // Dark is black text on black in both schemes; the dim scheme turns white near-black, under
+        // Light's page text and as Brand's text. The tab counts what the check fails.
+        $failing = array_filter(app(Health::class)->check(), static fn(array $finding) => $finding['level'] === Health::ERROR && str_starts_with($finding['message'], 'Contrast'));
+        self::assertCount(4, $failing);
+        self::assertSame('danger', $nodes['colours-verdict']->props->variant);
+        self::assertStringContainsString('4 samples fail', $nodes['colours-verdict']->props->html);
+
+        self::assertSame('Tone', $nodes['colours-1-heading']->props->content);
+        self::assertStringContainsString('3 choices', $nodes['colours-1-heading']->props->description);
+        self::assertStringContainsString('scheme “dim”', $nodes['colours-1-heading']->props->description);
+        self::assertSame('craft:template-content', $nodes['colours-1']->component);
+        $html = $nodes['colours-1']->props->html;
+        self::assertSame(3, substr_count($html, '<article data-choice='));
+        self::assertStringContainsString('background:#000000;color:#000000', $html, 'Dark as the check reads it');
+        self::assertStringContainsString('Fail 1.00:1', $html);
+        self::assertStringContainsString('Scheme: dim', $html);
+
+        // Counting reads every block: only when asked.
+        self::assertStringNotContainsString('Used by', $html);
+        self::assertStringContainsString('tab=colours&run=1', html_entity_decode($nodes['colours-run']->props->html));
+    }
+
+    public function testARunCountsTheBlocksOfEveryChoiceDraftsIncluded(): void
+    {
+        $this->useContrast();
+        // The CTA's own option, checked too: its card is “Band (blockCta)”.
+        self::$config['profiles']['blockCta'] = ['tone', 'spacing', 'band' => ['label' => 'Band', 'contrast' => true, 'options' => [
+            'soft' => ['label' => 'Soft', 'value' => 'bg-white'],
+            'loud' => ['label' => 'Loud', 'value' => 'bg-[#4f46e5] text-white'],
+        ]]];
+        $this->createPages();
+
+        // A draft of Home adds a CTA in the Brand tone, with a loud band.
+        $home = Entry::find()->section('pages')->status(null)->orderBy('elements.id')->one();
+        $draft = Drafts::createDraft($home);
+        $draft->setFieldValue('pageBuilder', [
+            'sortOrder' => ['new1'],
+            'entries' => ['new1' => ['type' => 'blockCta', 'fields' => ['design' => ['tone' => 'brand', 'band' => 'loud']]]],
+        ]);
+        self::assertTrue(Elements::saveElement($draft), implode(' ', $draft->errors()->all()));
+
+        $nodes = self::nodes(self::props($this->get(self::URL . '?tab=colours&run=1')));
+        self::assertArrayNotHasKey('colours-run', $nodes);
+
+        self::assertSame([
+            // Every team block shows the default tone, and every live CTA is dark.
+            'light' => 'Used by 3 blocks',
+            'dark' => 'Used by 3 blocks',
+            'brand' => 'Used by 1 block (a draft)',
+        ], self::usage($nodes['colours-1']->props->html));
+
+        self::assertSame('Band (blockCta)', $nodes['colours-2-heading']->props->content);
+        self::assertSame([
+            // The live CTAs store no band: they hold its default.
+            'soft' => 'Used by 3 blocks',
+            'loud' => 'Used by 1 block (a draft)',
+        ], self::usage($nodes['colours-2']->props->html));
+    }
+
+    /** @return array<string,?string> Choice key => its "Used by" line */
+    private static function usage(string $html): array
+    {
+        $cards = [];
+        preg_match_all('#<article data-choice="([^"]+)".*?</article>#s', $html, $m, PREG_SET_ORDER);
+
+        foreach ($m as [$card, $key]) {
+            preg_match('#Used by [^<]+#', $card, $used);
+            $cards[$key] = $used[0] ?? null;
+        }
+
+        return $cards;
+    }
+
+    public function testWithoutAContrastSettingTheColoursTabSaysSo(): void
+    {
+        self::assertSame('info', self::nodes(self::props($this->get(self::URL . '?tab=colours')))['colours-none']->props->variant);
+    }
+
+    public function testColoursOfTheWrongTypeAreTheColoursTabsOneMessage(): void
+    {
+        $this->useContrast();
+        self::$config['colors'] = 'black';
+
+        self::assertStringContainsString('Contrast: “colors” in the configuration is not an array', self::nodes(self::props($this->get(self::URL . '?tab=colours')))['colours-error']->props->html);
+    }
+
+    public function testTheColoursTabNeedsAConfigurationThatBuilds(): void
+    {
+        $this->useContrast();
+        self::$config['profiles']['blockCta'] = ['tone', 'notAGroup'];
+
+        self::assertStringContainsString('notAGroup', self::nodes(self::props($this->get(self::URL . '?tab=colours')))['colours-error']->props->html);
+    }
+
     public function testTheFieldSettingsLinkToThePage(): void
     {
         $nodes = (new Design(['handle' => 'design']))->settingsUi()->nodes();
@@ -221,6 +328,18 @@ final class SettingsPageTest extends PluginTestCase
         }
 
         return $nodes;
+    }
+
+    /**
+     * Tone checks its contrast, with a third choice and a dim scheme that turns white grey-black.
+     */
+    private function useContrast(): void
+    {
+        self::$config['groups']['tone']['contrast'] = true;
+        self::$config['groups']['tone']['options']['brand'] = ['label' => 'Brand', 'value' => 'bg-[#4f46e5] text-white'];
+        self::$config['colors'] = ['white' => '#ffffff'];
+        self::$config['colorSchemes'] = ['dim' => ['white' => '#1a1a1a']];
+        self::$config['pageColors'] = ['fill' => '#ffffff', 'text' => '#000000'];
     }
 
     /**
