@@ -17,8 +17,8 @@ use wmd\designfield\fields\Design;
 use wmd\designfield\models\DesignValue;
 
 /**
- * Reads every stored Design value, for the check of choices that are gone and for the
- * rename command.
+ * Reads every stored Design value, for the check of choices that are gone, the rename
+ * command and the usage counts of the settings page's Colours tab.
  *
  * Every field layout with a Design field is read, so entries, nested entries and a
  * plugin's own elements alike, on each of their sites (a key one site stores and the
@@ -26,7 +26,8 @@ use wmd\designfield\models\DesignValue;
  * That takes in the blocks of a page's draft too: a query that names no field or owner
  * does not leave out nested elements whose owner is a draft. Revisions are history and
  * are left out, the blocks of a page's revision with them, since those are revisions
- * too. It reads every element, so it runs in the console only: a page load asks
+ * too. It reads every element, so it runs only when asked: in the console, and on the
+ * settings page's Colours tab when its count is asked for (`run=1`). A page load asks
  * {@see Usage::counts()}, which is kept for a day.
  *
  * @author WMD

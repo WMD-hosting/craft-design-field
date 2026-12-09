@@ -120,6 +120,112 @@ class Contrast
     }
 
     /**
+     * Every choice of every option with a `contrast` setting, in the site's colours
+     * (`colors`) and then in each of `colorSchemes` laid over them: what
+     * `design-field:check` reports and the settings page's Colours tab draws, so the two
+     * read the same.
+     *
+     * Scheme `''` is the site's colours. A setting of the wrong shape is the option's
+     * `error`, and the option has no results; a configuration key of the wrong type is
+     * the `error` of the whole result, and nothing is checked.
+     *
+     * @param array<string,Group> $groups Where => group (a shared option by its handle, a block's own as `profile/handle`); those without a `contrast` setting are left out
+     * @param array<string,mixed> $config The configuration: `colors`, `colorSchemes` and `pageColors`
+     * @return array{error:?string,schemes:list<string>,groups:array<string,array{group:Group,error:?string,schemes:array<string,array{results:list<array<string,mixed>>,skipped:list<string>}>}>}
+     *
+     * @author WMD
+     * @since 2.0.0
+     */
+    public static function schemes(array $groups, array $config): array
+    {
+        $groups = array_filter($groups, static fn(Group $group) => $group->contrast !== null);
+
+        // Without an option that asks for it, the colours are not read at all.
+        if ($groups === []) {
+            return ['error' => null, 'schemes' => [], 'groups' => []];
+        }
+
+        $colors = $config['colors'] ?? [];
+        $schemes = $config['colorSchemes'] ?? [];
+        $page = $config['pageColors'] ?? [];
+
+        foreach (['colors' => $colors, 'colorSchemes' => $schemes, 'pageColors' => $page] as $key => $value) {
+            if (!is_array($value)) {
+                return ['error' => "“{$key}” in the configuration is not an array, so no contrast is checked.", 'schemes' => [], 'groups' => []];
+            }
+        }
+
+        $page = ['fill' => (string)($page['fill'] ?? '#ffffff'), 'text' => (string)($page['text'] ?? '#000000')];
+        $measured = [];
+
+        foreach ($groups as $where => $group) {
+            $entry = ['group' => $group, 'error' => null, 'schemes' => []];
+
+            foreach (['' => []] + $schemes as $scheme => $overrides) {
+                try {
+                    $entry['schemes'][(string)$scheme] = self::check($group->options, $group->contrast, array_replace($colors, (array)$overrides), $page);
+                } catch (InvalidArgumentException $e) {
+                    // The setting is read the same in every scheme: it fails once.
+                    $entry = ['group' => $group, 'error' => $e->getMessage(), 'schemes' => []];
+                    break;
+                }
+            }
+
+            $measured[(string)$where] = $entry;
+        }
+
+        return ['error' => null, 'schemes' => array_map('strval', ['', ...array_keys($schemes)]), 'groups' => $measured];
+    }
+
+    /**
+     * What the check calls an option: its label, and for a block's own option the block's profile.
+     *
+     * @param string $where A shared option's handle, or `profile/handle`
+     * @param Group $group
+     * @return string
+     *
+     * @author WMD
+     * @since 2.0.0
+     */
+    public static function name(string $where, Group $group): string
+    {
+        return $group->label . (str_contains($where, '/') ? ' (' . strstr($where, '/', true) . ')' : '');
+    }
+
+    /**
+     * A ratio as the check prints it: two decimals, rounded down, so 4.499 never reads as 4.50.
+     *
+     * @param float $ratio
+     * @return string
+     *
+     * @author WMD
+     * @since 2.0.0
+     */
+    public static function shown(float $ratio): string
+    {
+        return number_format(floor($ratio * 100) / 100, 2);
+    }
+
+    /**
+     * A parsed colour as CSS: `#rrggbb`, or `rgb(r g b / a)` when it is see-through.
+     *
+     * @param array{0:float,1:float,2:float,3?:float} $colour
+     * @return string
+     *
+     * @author WMD
+     * @since 2.0.0
+     */
+    public static function css(array $colour): string
+    {
+        $rgb = array_map(static fn(float $c) => (int)round(max(0.0, min(1.0, $c)) * 255), array_slice($colour, 0, 3));
+        $alpha = max(0.0, min(1.0, $colour[3] ?? 1.0));
+
+        return $alpha >= 1.0
+            ? vsprintf('#%02x%02x%02x', $rgb)
+            : sprintf('rgb(%d %d %d / %s)', $rgb[0], $rgb[1], $rgb[2], rtrim(rtrim(number_format($alpha, 3, '.', ''), '0'), '.'));
+    }
+
+    /**
      * Checks every choice of an option.
      *
      * A fill with alpha lies over the page fill, alpha text over the result, and a
@@ -129,11 +235,16 @@ class Contrast
      * colour that cannot be read fails the choice: it never passes unchecked. `auto` is the
      * template's to decide and is left out.
      *
+     * Each result also holds the colours it was measured in, as CSS, for drawing it:
+     * `fill` the fill's stops laid over the page fill (opaque), `text` the text's stops
+     * as written (alpha kept, so a browser lays them over the fill as the check does).
+     * Both are empty when the pair could not be read.
+     *
      * @param array<string,array{label:string,parts:array<string,string>}> $options Group::$options
      * @param mixed $setting The group's `contrast` setting
      * @param array<string,mixed> $colors Colour name => value, or a list of values (a gradient)
      * @param array{fill:string,text:string} $page Page fill and text: names or values
-     * @return array{results:list<array{key:string,label:string,pair:string,ratio:?float,min:float,pass:bool,error:?string}>,skipped:list<string>}
+     * @return array{results:list<array{key:string,label:string,pair:string,ratio:?float,min:float,pass:bool,error:?string,fill:list<string>,text:list<string>}>,skipped:list<string>}
      * @throws InvalidArgumentException if the setting has another shape, or its `text` names a choice the option does not offer
      *
      * @author WMD
@@ -261,11 +372,11 @@ class Contrast
      * @param array{fill:string,text:string} $page
      * @param float $min
      * @param ?string $textColour The colour the setting's `text` names for the choice, read in place of its text class
-     * @return array{pair:string,ratio:?float,min:float,pass:bool,error:?string}
+     * @return array{pair:string,ratio:?float,min:float,pass:bool,error:?string,fill:list<string>,text:list<string>}
      */
     private static function _pair(array $parts, ?string $textPart, ?string $fillPart, array $colors, array $page, float $min, ?string $textColour = null): array
     {
-        $result = ['pair' => '', 'ratio' => null, 'min' => $min, 'pass' => false, 'error' => null];
+        $result = ['pair' => '', 'ratio' => null, 'min' => $min, 'pass' => false, 'error' => null, 'fill' => [], 'text' => []];
 
         try {
             foreach (array_filter([$textPart, $fillPart]) as $part) {
@@ -299,7 +410,13 @@ class Contrast
             }
         }
 
-        return ['ratio' => $worst, 'pass' => $worst >= $min] + $result;
+        return [
+            'ratio' => $worst,
+            'pass' => $worst >= $min,
+            // Drawn on the first stop of the page fill: a page fill is one colour but for a rare gradient.
+            'fill' => array_map(static fn(array $stop) => self::css(self::_over($stop, $pageFill[0])), $fillStops),
+            'text' => array_map(self::css(...), $textStops),
+        ] + $result;
     }
 
     /**

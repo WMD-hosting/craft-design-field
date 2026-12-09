@@ -269,7 +269,11 @@ The **Looks** and **Presets** tabs, and **Customize this block** on the Preview 
   `{type}` is the block's entry type handle and `{design}` the panel's choices as JSON (option handle => key). [`examples/block-preview.twig`](examples/block-preview.twig) is a page for it, with the route: it shows the newest live block of that type and sets the choices for that render only. Without `blockPreviewUrl` the tab shows the panel alone. **Make tile pictures** is on this tab too: see [Tile pictures](#tile-pictures).
 - **Usage**: the [usage report](#usage-report), run when you ask for it because it reads every entry. One row per block: the options nobody changed from the default, and the ones where every entry picked the same choice. **Count blocks saved in** limits it to the last 12, 6 or 3 months; the table can be searched and sorted. A run over all time also refreshes the **Most used** counts.
 
+- **Colours**: each choice of an option with a [`contrast`](#contrast-check) setting, drawn as a section: a heading, body text, a link and a solid and an outline button on its fill, once in the site's colours and once in each of `colorSchemes`. A section is painted in the colours `design-field:check` measures, so every pair it draws is the pair its badge reports (the solid button swaps text and fill: the same ratio, or on a gradient at least the badge's), and a choice fails here exactly where the check fails it, with the check's ratio. A choice listed in `skip` says it is not checked; one whose colours cannot be read says why. **Count the blocks that use each choice** reads every stored value as the check does (every site, drafts and the blocks of a page's draft, not revisions) and puts "Used by N blocks" under each: a choice nobody uses can go. A block counts once under the choice it holds, the option's default where it stores none. An option its layout hides still counts, since the check reads it too: removing a choice only such blocks hold would fail the check.
+
 ![The settings page: the usage report](resources/screenshots/settings-usage.png)
+
+![The settings page: colours](resources/screenshots/settings-colours.png)
 
 ![The settings page: looks](resources/screenshots/settings-looks.png)
 
@@ -369,7 +373,7 @@ ERROR  Contrast: Section tone, “Sky”: text-white on bg-accent is 2.77:1, bel
 INFO   Contrast checked: 8 choices in 2 options, 2 schemes (1 skipped).
 ```
 
-The settings page shows the same findings on its **Configuration** tab.
+The settings page shows the same findings on its **Configuration** tab, and draws each choice with its verdict and the blocks that use it on its [**Colours**](#the-settings-page) tab.
 
 ## Removing or renaming a choice
 

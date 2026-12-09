@@ -122,6 +122,22 @@ class Health
     }
 
     /**
+     * The text contrast of every option with a `contrast` setting, in the site's colours
+     * and in each colour scheme, as {@see Contrast::schemes()} measures it: what the
+     * configuration check reports and the settings page's Colours tab draws.
+     *
+     * @param Registry $registry
+     * @return array{error:?string,schemes:list<string>,groups:array<string,array{group:Group,error:?string,schemes:array<string,array{results:list<array<string,mixed>>,skipped:list<string>}>}>}
+     *
+     * @author WMD
+     * @since 2.0.0
+     */
+    public function contrast(Registry $registry): array
+    {
+        return Contrast::schemes($this->_allGroups($registry), $this->groups->config());
+    }
+
+    /**
      * The template check as readable findings: options no template reads, template
      * reads of options a block lacks, and layout options without a template file.
      *
@@ -313,41 +329,30 @@ class Health
      */
     private function _contrast(Registry $registry): array
     {
-        $groups = array_filter($this->_allGroups($registry), static fn(Group $group) => $group->contrast !== null);
+        $measured = $this->contrast($registry);
 
-        if ($groups === []) {
+        if ($measured['error'] !== null) {
+            return [$this->_finding(self::ERROR, 'Contrast: ' . $measured['error'])];
+        }
+
+        if ($measured['groups'] === []) {
             return [];
         }
 
-        $config = $this->groups->config();
-        $colors = $config['colors'] ?? [];
-        $schemes = $config['colorSchemes'] ?? [];
-        $page = $config['pageColors'] ?? [];
-
-        foreach (['colors' => $colors, 'colorSchemes' => $schemes, 'pageColors' => $page] as $key => $value) {
-            if (!is_array($value)) {
-                return [$this->_finding(self::ERROR, "Contrast: “{$key}” in the configuration is not an array, so no contrast is checked.")];
-            }
-        }
-
-        $page = ['fill' => (string)($page['fill'] ?? '#ffffff'), 'text' => (string)($page['text'] ?? '#000000')];
         $findings = [];
         $checked = [];
         $skipped = [];
 
-        foreach ($groups as $where => $group) {
-            $name = $group->label . (str_contains($where, '/') ? ' (' . strstr($where, '/', true) . ')' : '');
+        foreach ($measured['groups'] as $where => $entry) {
+            $name = Contrast::name($where, $entry['group']);
 
-            foreach (['' => []] + $schemes as $scheme => $overrides) {
+            if ($entry['error'] !== null) {
+                $findings[] = $this->_finding(self::ERROR, sprintf('Contrast: %s: %s', $name, $entry['error']));
+                continue;
+            }
+
+            foreach ($entry['schemes'] as $scheme => $result) {
                 $prefix = $scheme === '' ? 'Contrast' : "Contrast ($scheme)";
-
-                try {
-                    $result = Contrast::check($group->options, $group->contrast, array_replace($colors, (array)$overrides), $page);
-                } catch (InvalidArgumentException $e) {
-                    // The setting is read the same in every scheme: say it once.
-                    $findings[] = $this->_finding(self::ERROR, sprintf('Contrast: %s: %s', $name, $e->getMessage()));
-                    break;
-                }
 
                 foreach ($result['results'] as $pair) {
                     $checked["$where/{$pair['key']}"] = true;
@@ -358,7 +363,7 @@ class Health
 
                     $findings[] = $this->_finding(self::ERROR, $pair['error'] !== null
                         ? sprintf('%s: %s, “%s”: %s.', $prefix, $name, $pair['label'], $pair['error'])
-                        : sprintf('%s: %s, “%s”: %s is %s:1, below %s:1.', $prefix, $name, $pair['label'], $pair['pair'], number_format(floor((float)$pair['ratio'] * 100) / 100, 2), $pair['min']));
+                        : sprintf('%s: %s, “%s”: %s is %s:1, below %s:1.', $prefix, $name, $pair['label'], $pair['pair'], Contrast::shown((float)$pair['ratio']), $pair['min']));
                 }
 
                 foreach ($result['skipped'] as $key) {
@@ -367,14 +372,15 @@ class Health
             }
         }
 
+        $schemes = count($measured['schemes']);
         $findings[] = $this->_finding(self::INFO, sprintf(
             'Contrast checked: %d %s in %d %s, %d %s%s.',
             count($checked),
             count($checked) === 1 ? 'choice' : 'choices',
-            count($groups),
-            count($groups) === 1 ? 'option' : 'options',
-            1 + count($schemes),
-            count($schemes) === 0 ? 'scheme' : 'schemes',
+            count($measured['groups']),
+            count($measured['groups']) === 1 ? 'option' : 'options',
+            $schemes,
+            $schemes === 1 ? 'scheme' : 'schemes',
             $skipped === [] ? '' : sprintf(' (%d skipped)', count($skipped)),
         ));
 
