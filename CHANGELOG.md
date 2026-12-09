@@ -1,6 +1,6 @@
 # Release Notes for Design Field
 
-## Unreleased
+## 2.0.0-beta.13 - 2026-12-09
 
 ### Added
 - `design-field:check` measures text contrast on the choices of an option with a `contrast` setting, as WCAG 2 does, and fails below 4.5:1 (3:1 with `large`). The site names its colours in `colors` (hex, `rgb()`, `oklch()`, a list for a gradient), with `pageColors` under see-through choices and `colorSchemes` checked one by one. A class whose colour it cannot read fails too, so no pair passes unmeasured; a setting of the wrong shape is a finding, never a configuration that does not build (README, "Contrast check").
