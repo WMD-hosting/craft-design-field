@@ -107,6 +107,37 @@ final class ContrastCheckTest extends PluginTestCase
         ], $messages, '3.03:1 passes for large text; the photo is not checked');
     }
 
+    public function testAChoiceIsMeasuredInTheTextColourItNamesInEveryScheme(): void
+    {
+        // The site's CSS gives text-fg on the accent a colour of its own, which `colors` names accent-fg.
+        $this->useConfig([
+            'groups' => ['tone' => ['label' => 'Section tone', 'contrast' => ['text' => ['accent' => 'accent-fg']], 'options' => [
+                'accent' => ['label' => 'Accent', 'bg' => 'bg-accent', 'text' => 'text-fg'],
+            ]]],
+            'colors' => ['accent-fg' => '#000000'] + self::COLORS,
+            // A scheme whose accent-fg is white, on the same sky accent.
+            'colorSchemes' => ['dark' => ['accent-fg' => '#ffffff']],
+        ]);
+
+        self::assertSame([
+            'Contrast (dark): Section tone, “Accent”: accent-fg on bg-accent is 2.77:1, below 4.5:1.',
+            'Contrast checked: 1 choice in 1 option, 2 schemes.',
+        ], array_column($this->contrastFindings(), 'message'), 'black on sky passes, at 7.58:1');
+    }
+
+    public function testATextColourForAChoiceTheOptionLacksIsAnError(): void
+    {
+        $this->useConfig([
+            'groups' => ['tone' => ['label' => 'Section tone', 'contrast' => ['text' => ['acent' => 'accent-fg']], 'options' => [
+                'accent' => ['label' => 'Accent', 'bg' => 'bg-accent', 'text' => 'text-fg'],
+            ]]],
+            'colors' => ['accent-fg' => '#000000'] + self::COLORS,
+        ]);
+
+        self::assertSame(1, Artisan::call('design-field:check'));
+        self::assertStringContainsString('Contrast: Section tone: “contrast.text” names “acent”, which the option does not offer.', Artisan::output());
+    }
+
     public function testASettingOfTheWrongShapeIsAnErrorNotABrokenSite(): void
     {
         $this->useConfig([

@@ -54,10 +54,11 @@ class Contrast
      *
      * `true` checks each choice's text colour on its fill, read from all its classes. An
      * array may set `pairs` (token parts, `[text part, fill part]`), `large` (3:1 instead
-     * of 4.5:1) and `skip` (choice keys not checked).
+     * of 4.5:1), `skip` (choice keys not checked) and `text` (choice key => the colour its
+     * text is measured in, a name in `colors` or a value, in place of its `text-…` class).
      *
      * @param mixed $setting
-     * @return array{pairs:list<array{0:?string,1:?string}>,min:float,skip:list<string>}
+     * @return array{pairs:list<array{0:?string,1:?string}>,min:float,skip:list<string>,text:array<string,string>}
      * @throws InvalidArgumentException if the setting has another shape
      *
      * @author WMD
@@ -66,16 +67,16 @@ class Contrast
     public static function setting(mixed $setting): array
     {
         if ($setting === true) {
-            return ['pairs' => [[null, null]], 'min' => self::NORMAL, 'skip' => []];
+            return ['pairs' => [[null, null]], 'min' => self::NORMAL, 'skip' => [], 'text' => []];
         }
 
         if (!is_array($setting)) {
-            throw new InvalidArgumentException('“contrast” is true or an array of pairs, large and skip.');
+            throw new InvalidArgumentException('“contrast” is true or an array of pairs, large, skip and text.');
         }
 
-        $unknown = array_diff(array_keys($setting), ['pairs', 'large', 'skip']);
+        $unknown = array_diff(array_keys($setting), ['pairs', 'large', 'skip', 'text']);
         if ($unknown !== []) {
-            throw new InvalidArgumentException(sprintf('“contrast” has no setting “%s”: it takes pairs, large and skip.', implode('”, “', $unknown)));
+            throw new InvalidArgumentException(sprintf('“contrast” has no setting “%s”: it takes pairs, large, skip and text.', implode('”, “', $unknown)));
         }
 
         $pairs = $setting['pairs'] ?? [[null, null]];
@@ -100,10 +101,21 @@ class Contrast
             throw new InvalidArgumentException('“contrast.skip” is a list of choice keys.');
         }
 
+        $text = $setting['text'] ?? [];
+        if (!is_array($text)) {
+            throw new InvalidArgumentException('“contrast.text” is choice key => the colour its text is measured in.');
+        }
+        foreach ($text as $key => $colour) {
+            if (!is_string($colour) || trim($colour) === '') {
+                throw new InvalidArgumentException("“contrast.text” for “{$key}” is a colour: a name in “colors” or a value.");
+            }
+        }
+
         return [
             'pairs' => $pairs,
             'min' => $large ? self::LARGE : self::NORMAL,
             'skip' => array_map('strval', $skip),
+            'text' => array_combine(array_map('strval', array_keys($text)), array_map('trim', $text)),
         ];
     }
 
@@ -112,16 +124,17 @@ class Contrast
      *
      * A fill with alpha lies over the page fill, alpha text over the result, and a
      * gradient counts by its worst stop. A choice without a fill sits on the page fill;
-     * one without a text colour has the page text. A class or a colour that cannot be
-     * read fails the choice: it never passes unchecked. `auto` is the template's to
-     * decide and is left out.
+     * one without a text colour has the page text. A choice the setting's `text` names is
+     * measured in that colour instead of its `text-…` class, in every pair. A class or a
+     * colour that cannot be read fails the choice: it never passes unchecked. `auto` is the
+     * template's to decide and is left out.
      *
      * @param array<string,array{label:string,parts:array<string,string>}> $options Group::$options
      * @param mixed $setting The group's `contrast` setting
      * @param array<string,mixed> $colors Colour name => value, or a list of values (a gradient)
      * @param array{fill:string,text:string} $page Page fill and text: names or values
      * @return array{results:list<array{key:string,label:string,pair:string,ratio:?float,min:float,pass:bool,error:?string}>,skipped:list<string>}
-     * @throws InvalidArgumentException if the setting has another shape
+     * @throws InvalidArgumentException if the setting has another shape, or its `text` names a choice the option does not offer
      *
      * @author WMD
      * @since 2.0.0
@@ -131,6 +144,12 @@ class Contrast
         $setting = self::setting($setting);
         $results = [];
         $skipped = [];
+
+        // A key that names no choice would leave the choice it meant measured in its class.
+        $unknown = array_diff(array_keys($setting['text']), array_map('strval', array_keys($options)));
+        if ($unknown !== []) {
+            throw new InvalidArgumentException(sprintf('“contrast.text” names “%s”, which the option does not offer.', implode('”, “', $unknown)));
+        }
 
         foreach ($options as $key => $option) {
             $key = (string)$key;
@@ -146,7 +165,7 @@ class Contrast
 
             foreach ($setting['pairs'] as [$textPart, $fillPart]) {
                 $results[] = ['key' => $key, 'label' => (string)$option['label']]
-                    + self::_pair($option['parts'], $textPart, $fillPart, $colors, $page, $setting['min']);
+                    + self::_pair($option['parts'], $textPart, $fillPart, $colors, $page, $setting['min'], $setting['text'][$key] ?? null);
             }
         }
 
@@ -241,9 +260,10 @@ class Contrast
      * @param array<string,mixed> $colors
      * @param array{fill:string,text:string} $page
      * @param float $min
+     * @param ?string $textColour The colour the setting's `text` names for the choice, read in place of its text class
      * @return array{pair:string,ratio:?float,min:float,pass:bool,error:?string}
      */
-    private static function _pair(array $parts, ?string $textPart, ?string $fillPart, array $colors, array $page, float $min): array
+    private static function _pair(array $parts, ?string $textPart, ?string $fillPart, array $colors, array $page, float $min, ?string $textColour = null): array
     {
         $result = ['pair' => '', 'ratio' => null, 'min' => $min, 'pass' => false, 'error' => null];
 
@@ -255,7 +275,9 @@ class Contrast
             }
 
             $all = implode(' ', $parts);
-            $text = self::_classColor($textPart === null ? $all : $parts[$textPart], 'text', $colors);
+            $text = $textColour !== null
+                ? ['class' => $textColour, 'stops' => self::_stops($textColour, $colors, '“contrast.text”')]
+                : self::_classColor($textPart === null ? $all : $parts[$textPart], 'text', $colors);
             $fill = self::_classColor($fillPart === null ? $all : $parts[$fillPart], 'bg', $colors);
             $result['pair'] = sprintf('%s on %s', $text['class'] ?? 'page text', $fill['class'] ?? 'page fill');
 
