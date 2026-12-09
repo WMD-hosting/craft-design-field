@@ -52,6 +52,7 @@ class TemplateChecker
             'blocks' => (string)$config['blocks'],
             'everyBlock' => array_map('strval', (array)$config['everyBlock']),
             'readInCode' => $this->_codeReads(array_map('strval', (array)$config['code']), array_map('strval', array_keys($handles))),
+            'layouts' => array_map(static fn($patterns) => array_map('strval', (array)$patterns), (array)$config['layouts']),
         ]);
     }
 
@@ -91,9 +92,10 @@ class TemplateChecker
     /**
      * The `templateCheck` config with its defaults: the site's templates folder
      * (`resources/views`, else `templates`), the block folder pattern, the templates
-     * every block goes through, and the folders of PHP that read options.
+     * every block goes through, the folders of PHP that read options, and where a
+     * profile draws its layouts outside its block folder (none).
      *
-     * @return array{templates:string,blocks:string,everyBlock:list<string>,code:list<string>}
+     * @return array{templates:string,blocks:string,everyBlock:list<string>,code:list<string>,layouts:array<string,string|list<string>>}
      */
     private function _config(): array
     {
@@ -104,6 +106,7 @@ class TemplateChecker
             'blocks' => '_blocks/{type}',
             'everyBlock' => ['_blocks/_render'],
             'code' => ['app'],
+            'layouts' => [],
         ];
     }
 

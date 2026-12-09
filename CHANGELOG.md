@@ -1,5 +1,10 @@
 # Release Notes for Design Field
 
+## Unreleased
+
+### Added
+- `templateCheck.layouts` names where a block draws its layouts when not in its own folder: profile => a path pattern with `{layout}`, or a list of them (README, "Template check"). A layout with a file there is no longer reported as "has no template file", so a site whose header elements draw their layouts from one shared folder (`_atoms/header-element/nav--mega.twig`) can run `design-field:check` with exit code 0.
+
 ## 2.0.0-beta.13 - 2026-12-09
 
 ### Added

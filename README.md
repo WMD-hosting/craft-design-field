@@ -328,8 +328,13 @@ It reads `design.x`, `design.has('x')`, `design.get('x')`, `design.classes('x', 
     'blocks' => '_blocks/{type}',          // a block's templates; {type} is the entry type handle, or the profile a plugin's element names
     'everyBlock' => ['_blocks/_render'],   // rendered for every block (the dispatcher)
     'code' => ['app'],                     // PHP that reads options too
+    'layouts' => [                         // where a block draws its layouts outside its folder; {layout} is the layout key
+        'headerNav' => '_atoms/header-element/nav--{layout}',
+    ],
 ],
 ```
+
+A layout is drawn from `{blocks}/{layout}.twig`. A block that draws its layouts elsewhere, say one template for every header element that includes `nav--mega.twig` for the Mega layout, names that place in `layouts`: one pattern or a list, with or without `.twig`. The layout then has its file there or in its folder, and a layout with neither is still reported. A pattern without `{layout}` counts for no layout, since one file would vouch for all of them.
 
 ## Contrast check
 

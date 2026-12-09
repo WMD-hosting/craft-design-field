@@ -88,6 +88,45 @@ TWIG;
         self::assertSame(['blockGone'], array_column($by('no-templates'), 'profile'));
     }
 
+    public function testALayoutDrawnOutsideTheBlockFolderHasItsFileWhereTheConfigSays(): void
+    {
+        $files = [
+            '_blocks/headerNav/_default.twig' => "{% include '_atoms/header-element' %}",
+            '_atoms/header-element.twig' => "{% include '_atoms/header-element/' ~ type ~ '.twig' ignore missing %}",
+            '_atoms/header-element/nav.twig' => "{% include '_atoms/header-element/nav--mega' %}",
+            '_atoms/header-element/nav--mega.twig' => 'mega',
+            '_atoms/header-element/search--bar.twig' => 'bar',
+            '_blocks/headerSearch/_default.twig' => "{% include '_atoms/header-element' %}",
+            '_blocks/headerSearch/instant.twig' => 'instant, in the block folder as before',
+        ];
+        $profiles = [
+            'headerNav' => ['groups' => [], 'layouts' => ['_default', 'mega', 'panel']],
+            'headerSearch' => ['groups' => [], 'layouts' => ['_default', 'bar', 'instant', 'panel']],
+        ];
+        $layouts = static fn(array $layouts) => array_map(
+            static fn(array $f) => $f['profile'] . ':' . $f['layout'],
+            array_values(array_filter(
+                TemplateCheck::analyze($files, $profiles, ['blocks' => '_blocks/{type}', 'everyBlock' => [], 'layouts' => $layouts]),
+                static fn(array $f) => $f['kind'] === 'layout-without-file',
+            )),
+        );
+
+        self::assertSame(['headerNav:mega', 'headerNav:panel', 'headerSearch:bar', 'headerSearch:panel'], $layouts([]), 'without the setting only the block folder counts');
+        self::assertSame(
+            ['headerNav:panel', 'headerSearch:panel'],
+            $layouts([
+                'headerNav' => '_atoms/header-element/nav--{layout}',
+                'headerSearch' => ['_atoms/header-element/search--{layout}.twig', '_atoms/elsewhere/{layout}'],
+            ]),
+            'a pattern names where a layout is drawn (with or without .twig, one or several); a layout with no file there or in its folder is still reported',
+        );
+        self::assertSame(
+            ['headerNav:mega', 'headerNav:panel', 'headerSearch:bar', 'headerSearch:panel'],
+            $layouts(['headerNav' => '_atoms/header-element/nav', 'headerSearch' => '_atoms/header-element/search--bar']),
+            'a pattern without {layout} would vouch for every layout with one file: it counts for none',
+        );
+    }
+
     public function testCodeReadsCount(): void
     {
         $php = <<<'PHP'
