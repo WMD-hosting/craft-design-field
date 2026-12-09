@@ -146,7 +146,7 @@ A profile that names a group that is gone, a token file that is missing or a syn
 | `default` | Default key (first option, or `auto`) |
 | `auto` | `true` or a label: adds an `auto` option; templates fall back with `keyOr()` |
 | `aliases` | `old => new`, so renaming a key never breaks saved entries (the same as [`renames`](#removing-or-renaming-a-choice), written on the group) |
-| `contrast` | `true`, or `['pairs' => …, 'large' => true, 'skip' => […]]`: check the text contrast of each choice ([Contrast check](#contrast-check)) |
+| `contrast` | `true`, or `['pairs' => …, 'large' => true, 'skip' => […], 'text' => […]]`: check the text contrast of each choice ([Contrast check](#contrast-check)) |
 | `input` | `buttons`, `select`, `swatches`, `tiles`, `position`, `slider`, `toggle` (default: buttons when they fit, else select). `toggle` is a switch for a group with exactly two options, the first being "off" |
 | `iconsOnly` | Buttons show only their icon, with the label read out |
 | `columns` | Cells per row for `position` (default: one row, or the shape a position set's keys name) |
@@ -343,7 +343,7 @@ A layout is drawn from `{blocks}/{layout}.twig`. A block that draws its layouts 
 ```php
 'colors' => [
     'bg' => '#ffffff', 'fg' => '#111827', 'surface' => '#f1f5f9',
-    'primary' => '#4f46e5', 'primary-fg' => 'white', 'accent' => '#0ea5e9',
+    'primary' => '#4f46e5', 'primary-fg' => 'white', 'accent' => '#0ea5e9', 'accent-fg' => 'black',
     'brand-gradient' => ['#4f46e5', '#0ea5e9'],      // a gradient: every stop is checked
 ],
 'pageColors' => ['fill' => 'bg', 'text' => 'fg'],   // what a see-through choice sits on
@@ -353,11 +353,13 @@ A layout is drawn from `{blocks}/{layout}.twig`. A block that draws its layouts 
     'tone' => ['tokens' => 'accent', 'contrast' => true],
     'button' => ['tokens' => 'button', 'contrast' => ['pairs' => [['label', 'fill']]]],
     'heroTone' => ['tokens' => 'accent', 'contrast' => ['large' => true, 'skip' => ['photo']]],
+    'band' => ['tokens' => 'accent', 'contrast' => ['text' => ['accent' => 'accent-fg']]],
 ],
 ```
 
 - **The colours come from the config.** A class's colour usually sits behind a theme variable, a brand file and a colour the browser computes, which the plugin cannot follow, so `colors` names them: a colour name (what follows `bg-` or `text-`) and its value. A value is `#rgb`, `#rrggbb` (with alpha too), `rgb()`, `oklch()` (Tailwind 4's palette), `white`, `black`, `transparent`, another name in the map, or a list of them for a gradient's stops. A config file is PHP, so it can read the values from your brand files.
 - **`contrast` on a group** turns the check on for it. `true` reads each choice's text colour (`text-…`) and fill (`bg-…`) from all its classes; `pairs` names token parts instead, `[text part, fill part]`, for a choice with more than one pair. `large` lowers the minimum to 3:1, and `skip` lists choices not to check (a photo behind the text).
+- **`text` declares what the CSS paints.** A choice whose class does not say its text colour, because the site's CSS gives it one of its own on that fill (`bg-accent text-fg`, where the stylesheet turns `text-fg` black or white for the accent), names the colour the check measures instead: choice key => a name in `colors` or a value. Its classes and what it renders do not change. It counts in every pair the choice is checked in and in every scheme, so a scheme can set its own `accent-fg`. A key the option does not offer is an error, so a typo never leaves the choice measured in its class. The finding names the colour: `accent-fg on bg-accent`.
 - **How classes are read.** `/10` is alpha, and `bg-[#123456]` is read as written. Classes with a variant (`hover:`, `dark:`, `md:`) are states, not what the block shows, and are not read; `text-lg` and `bg-cover` are no colours and are passed over. A choice without a fill sits on the page fill, one with a see-through fill on the page fill below it, and one without a text colour has the page text (`pageColors`, by default a white fill and black text). A gradient counts by its worst stop.
 - **Every scheme.** The colours are checked as they are, then with each of `colorSchemes` laid over them. A finding names its scheme: `Contrast (dark): Section tone, “Plain”: …`.
 - **Nothing passes unmeasured.** A class whose colour is not in `colors`, a value that is no colour and a `contrast` setting of another shape are errors too. None of them stops the configuration from building: the pages render as before, and only the check fails.

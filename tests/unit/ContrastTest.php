@@ -154,7 +154,7 @@ final class ContrastTest extends TestCase
 
     public function testASettingOfTheWrongShapeIsRefused(): void
     {
-        foreach (['yes', ['pairs' => 'text'], ['pairs' => [['text']]], ['large' => 'big'], ['skip' => 'photo'], ['min' => 3]] as $setting) {
+        foreach (['yes', ['pairs' => 'text'], ['pairs' => [['text']]], ['large' => 'big'], ['skip' => 'photo'], ['text' => 'accent-fg'], ['text' => ['accent' => '']], ['text' => ['accent' => ['white']]], ['min' => 3]] as $setting) {
             try {
                 Contrast::setting($setting);
                 self::fail('accepted: ' . json_encode($setting));
@@ -163,8 +163,59 @@ final class ContrastTest extends TestCase
             }
         }
 
-        self::assertSame(['pairs' => [[null, null]], 'min' => 4.5, 'skip' => []], Contrast::setting(true));
-        self::assertSame(['pairs' => [['text', 'bg']], 'min' => 3.0, 'skip' => ['photo']], Contrast::setting(['pairs' => [['text', 'bg']], 'large' => true, 'skip' => ['photo']]));
+        self::assertSame(['pairs' => [[null, null]], 'min' => 4.5, 'skip' => [], 'text' => []], Contrast::setting(true));
+        self::assertSame(
+            ['pairs' => [['text', 'bg']], 'min' => 3.0, 'skip' => ['photo'], 'text' => ['accent' => 'accent-fg']],
+            Contrast::setting(['pairs' => [['text', 'bg']], 'large' => true, 'skip' => ['photo'], 'text' => ['accent' => ' accent-fg ']]),
+        );
+    }
+
+    public function testAChoiceCanNameTheColourItsTextIsMeasuredIn(): void
+    {
+        // The site's CSS paints the Accent tone's text-fg in a colour of its own on the accent (black or white).
+        $options = ['accent' => ['label' => 'Accent', 'bg' => 'bg-accent', 'text' => 'text-fg'], 'inverted' => ['bg' => 'bg-fg', 'text' => 'text-bg']];
+        $white = ['accent-fg' => 'white'] + self::COLORS;
+        $black = ['accent-fg' => '#000'] + self::COLORS;
+
+        // Read from its class, the page's dark text: 6.40:1 on sky-500, a pass for a colour the band never shows.
+        $classes = $this->check($options, true, $white)['accent'];
+        self::assertSame('text-fg on bg-accent', $classes['pair']);
+        self::assertEqualsWithDelta(6.40, $classes['ratio'], 0.01);
+
+        $named = $this->check($options, ['text' => ['accent' => 'accent-fg']], $white);
+        self::assertSame('accent-fg on bg-accent', $named['accent']['pair']);
+        self::assertFalse($named['accent']['pass']);
+        self::assertEqualsWithDelta(2.77, $named['accent']['ratio'], 0.01);
+        // Only the choice it names: the others are read from their classes.
+        self::assertSame('text-bg on bg-fg', $named['inverted']['pair']);
+
+        self::assertEqualsWithDelta(7.58, $this->check($options, ['text' => ['accent' => 'accent-fg']], $black)['accent']['ratio'], 0.01);
+        // A value as well as a name.
+        self::assertEqualsWithDelta(2.77, $this->check($options, ['text' => ['accent' => '#ffffff']])['accent']['ratio'], 0.01);
+
+        // In every pair the choice is checked in.
+        $parts = ['accent' => ['label' => 'Accent', 'fill' => 'bg-accent', 'label-text' => 'text-fg']];
+        $pairs = $this->check($parts, ['pairs' => [['label-text', 'fill']], 'text' => ['accent' => 'accent-fg']], $white);
+        self::assertSame('accent-fg on bg-accent', $pairs['accent']['pair']);
+        self::assertFalse($pairs['accent']['pass']);
+    }
+
+    public function testANamedTextColourThatCannotBeReadFailsInsteadOfPassing(): void
+    {
+        $options = ['accent' => ['bg' => 'bg-accent', 'text' => 'text-fg']];
+
+        $missing = $this->check($options, ['text' => ['accent' => 'accent-fg']]);
+        self::assertFalse($missing['accent']['pass']);
+        self::assertNull($missing['accent']['ratio']);
+        self::assertStringContainsString('“contrast.text”: “accent-fg” is no colour', (string)$missing['accent']['error']);
+
+        $unread = $this->check($options, ['text' => ['accent' => 'accent-fg']], ['accent-fg' => 'var(--on-accent)'] + self::COLORS);
+        self::assertStringContainsString('var(--on-accent)', (string)$unread['accent']['error']);
+
+        // A key that names no choice would leave the one it meant measured in its class.
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('“contrast.text” names “acent”, which the option does not offer.');
+        $this->check($options, ['text' => ['acent' => 'accent-fg']]);
     }
 
     public function testAColourValueThatDoesNotParseIsNamed(): void
