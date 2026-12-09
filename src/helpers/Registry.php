@@ -44,7 +44,7 @@ class Registry
     /**
      * Group handles that would shadow DesignValue methods in Twig.
      */
-    public const RESERVED_HANDLES = ['classes', 'keys', 'groups', 'invalid', 'toArray', 'has', 'get', self::SLIDER_KEY];
+    public const RESERVED_HANDLES = ['classes', 'keys', 'groups', 'invalid', 'renamed', 'toArray', 'has', 'get', self::SLIDER_KEY];
 
     /**
      * Where the editor posts sliders: option handle => the choice's place on the scale
@@ -119,12 +119,13 @@ class Registry
     public static function fromConfig(array $config, callable $loadTokens): self
     {
         $groups = [];
+        $renames = self::renames($config['renames'] ?? []);
 
         // groupOverrides change a group everywhere, on top of hand-written or
         // generated definitions (so they survive regenerating the config).
         foreach ($config['groups'] ?? [] as $handle => $groupConfig) {
             $groupConfig = array_replace_recursive($groupConfig, $config['groupOverrides'][$handle] ?? []);
-            $groups[(string)$handle] = self::_group((string)$handle, $groupConfig, $loadTokens);
+            $groups[(string)$handle] = self::_group((string)$handle, $groupConfig, $loadTokens, $renames);
         }
 
         $profiles = [];
@@ -149,7 +150,7 @@ class Registry
                 // An array with options or a token file defines a group local to the
                 // profile; any other array overrides a shared group for this profile.
                 if (is_array($value) && (isset($value['options']) || isset($value['tokens']))) {
-                    $profile[$key] = self::_group($key, $value, $loadTokens);
+                    $profile[$key] = self::_group($key, $value, $loadTokens, $renames);
                     continue;
                 }
 
@@ -627,16 +628,54 @@ class Registry
     }
 
     /**
+     * The `renames` map as the registry reads it: option handle => old choice key => new
+     * choice key. Entries of another shape are left out here, so a slip in a setting that
+     * only rewrites stored values never takes the site down; the configuration check
+     * reports them ({@see \wmd\designfield\services\Health}).
+     *
+     * @param mixed $renames
+     * @return array<string,array<string,string>>
+     *
+     * @author WMD
+     * @since 2.0.0
+     */
+    public static function renames(mixed $renames): array
+    {
+        $clean = [];
+
+        foreach (is_array($renames) ? $renames : [] as $handle => $pairs) {
+            if (!is_array($pairs)) {
+                continue;
+            }
+
+            foreach ($pairs as $old => $new) {
+                if (is_scalar($new) && (string)$old !== '' && (string)$new !== '') {
+                    $clean[(string)$handle][(string)$old] = (string)$new;
+                }
+            }
+        }
+
+        return $clean;
+    }
+
+    /**
      * @param string $handle
      * @param array<string,mixed> $config
      * @param callable(string):array<string,mixed> $loadTokens
+     * @param array<string,array<string,string>> $renames {@see renames()}
      * @return Group
      * @throws InvalidArgumentException on a reserved handle or invalid group
      */
-    private static function _group(string $handle, array $config, callable $loadTokens): Group
+    private static function _group(string $handle, array $config, callable $loadTokens, array $renames = []): Group
     {
         if (in_array($handle, self::RESERVED_HANDLES, true)) {
             throw new InvalidArgumentException("\"$handle\" is reserved and cannot be a design group handle.");
+        }
+
+        // A rename reads like an alias, so a page shows the new choice before the stored
+        // values are rewritten. The group's own aliases win where both name an old key.
+        if (isset($renames[$handle])) {
+            $config['aliases'] = (is_array($config['aliases'] ?? null) ? $config['aliases'] : []) + $renames[$handle];
         }
 
         $rawOptions = isset($config['tokens'])

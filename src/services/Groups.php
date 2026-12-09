@@ -271,6 +271,10 @@ class Groups
             'blockPreviewUrl' => '',
             'tileSkip' => '',
             'previewAttributes' => [],
+            'colors' => [],
+            'colorSchemes' => [],
+            'pageColors' => [],
+            'renames' => [],
         ];
     }
 

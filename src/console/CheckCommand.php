@@ -14,7 +14,8 @@ use wmd\designfield\services\Health;
 
 /**
  * Checks the configuration and the templates against each other and this
- * install. Exits with 1 when there is a warning or an error, so CI can stop a deploy.
+ * install, and every stored choice against the configuration. Exits with 1 when
+ * there is a warning or an error, so CI can stop a deploy.
  *
  * @author WMD
  * @since 2.0.0
@@ -28,7 +29,7 @@ class CheckCommand extends Command
     protected $signature = 'design-field:check {--json : Print the findings as JSON}';
 
     #[Override]
-    protected $description = 'Runs the Design Field configuration check and template check.';
+    protected $description = 'Runs the Design Field configuration check, the template check and the check of stored choices.';
 
     #[Override]
     protected $aliases = ['design-field/check'];
@@ -42,7 +43,7 @@ class CheckCommand extends Command
      */
     public function handle(Health $health): int
     {
-        $findings = array_merge($health->check(), $health->templates());
+        $findings = array_merge($health->check(), $health->templates(), $health->content());
         $failing = array_filter($findings, static fn(array $finding) => $finding['level'] !== Health::INFO);
 
         if ($this->option('json')) {

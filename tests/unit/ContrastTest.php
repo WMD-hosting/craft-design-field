@@ -1,0 +1,194 @@
+<?php
+declare(strict_types=1);
+
+namespace wmd\designfield\tests\unit;
+
+use InvalidArgumentException;
+use PHPUnit\Framework\TestCase;
+use wmd\designfield\helpers\Contrast;
+use wmd\designfield\models\Group;
+
+final class ContrastTest extends TestCase
+{
+    private const COLORS = [
+        'bg' => '#ffffff',
+        'fg' => '#111827',
+        'primary' => '#4f46e5',
+        'primary-fg' => 'white',
+        'accent' => '#0ea5e9',
+        'brand-gradient' => ['#4f46e5', '#0ea5e9'],
+    ];
+
+    private const PAGE = ['fill' => 'bg', 'text' => 'fg'];
+
+    public function testColourForms(): void
+    {
+        self::assertSame([1.0, 1.0, 1.0, 1.0], Contrast::parse('#fff'));
+        self::assertSame([1.0, 1.0, 1.0, 1.0], Contrast::parse('white'));
+        self::assertSame([0.0, 0.0, 0.0, 0.0], Contrast::parse('transparent'));
+        self::assertEqualsWithDelta([17 / 255, 24 / 255, 39 / 255, 128 / 255], Contrast::parse('#11182780'), 1e-9);
+        self::assertEqualsWithDelta([1.0, 0.0, 0.0, 0.5], Contrast::parse('rgb(255 0 0 / 50%)'), 1e-9);
+        self::assertEqualsWithDelta([0.0, 0.0, 0.0, 0.5], Contrast::parse('rgba(0, 0, 0, 0.5)'), 1e-9);
+        self::assertEqualsWithDelta([1.0, 1.0, 1.0, 1.0], Contrast::parse('oklch(1 0 0)'), 1e-3);
+        self::assertEqualsWithDelta([0.0, 0.0, 0.0, 1.0], Contrast::parse('oklch(0% 0 0)'), 1e-3);
+        // CSS Color 4 gives sRGB red as oklch(62.796% 0.25768 29.2339).
+        self::assertEqualsWithDelta([1.0, 0.0, 0.0, 1.0], Contrast::parse('oklch(62.796% 0.25768 29.2339)'), 2 / 255);
+        self::assertEqualsWithDelta([1.0, 0.0, 0.0, 0.5], Contrast::parse('oklch(0.62796 0.25768 29.2339deg / 0.5)'), 2 / 255);
+        self::assertNull(Contrast::parse('var(--brand-primary)'));
+        self::assertNull(Contrast::parse('#12345'));
+    }
+
+    public function testTheRatioIsComparedUnrounded(): void
+    {
+        $white = Contrast::parse('#ffffff');
+
+        self::assertEqualsWithDelta(21.0, Contrast::ratio(Contrast::parse('#000'), $white), 1e-9);
+        self::assertGreaterThanOrEqual(Contrast::NORMAL, Contrast::ratio(Contrast::parse('#767676'), $white));
+        self::assertLessThan(Contrast::NORMAL, Contrast::ratio(Contrast::parse('#777777'), $white));
+        self::assertSame(Contrast::ratio($white, Contrast::parse('#767676')), Contrast::ratio(Contrast::parse('#767676'), $white), 'the order does not matter');
+    }
+
+    public function testTextOnItsFillPassesOrFails(): void
+    {
+        $results = $this->check([
+            'primary' => ['label' => 'Brand primary', 'bg' => 'bg-primary', 'text' => 'text-primary-fg'],
+            'sky' => ['label' => 'Sky', 'bg' => 'bg-accent', 'text' => 'text-white'],
+        ], true);
+
+        self::assertTrue($results['primary']['pass']);
+        self::assertSame('text-primary-fg on bg-primary', $results['primary']['pair']);
+        self::assertFalse($results['sky']['pass']);
+        self::assertEqualsWithDelta(2.77, $results['sky']['ratio'], 0.01);
+        self::assertSame(4.5, $results['sky']['min']);
+        self::assertNull($results['sky']['error']);
+    }
+
+    public function testASeeThroughFillLiesOnThePage(): void
+    {
+        $results = $this->check([
+            'tint' => ['bg' => 'bg-primary/10', 'text' => 'text-primary'],
+            'none' => ['bg' => 'bg-transparent', 'text' => 'text-fg'],
+            'plain' => 'py-8',
+        ], true, page: ['fill' => '#000000', 'text' => '#ffffff']);
+
+        // Indigo text on a 10 % indigo wash over black: 3.17, where on white it is 5.41.
+        self::assertFalse($results['tint']['pass']);
+        self::assertEqualsWithDelta(3.17, $results['tint']['ratio'], 0.01);
+        // Dark text on a transparent fill sits on the black page.
+        self::assertFalse($results['none']['pass']);
+        // No fill and no text colour: the page's own white on black.
+        self::assertTrue($results['plain']['pass']);
+        self::assertEqualsWithDelta(21.0, $results['plain']['ratio'], 1e-9);
+        self::assertSame('page text on page fill', $results['plain']['pair']);
+    }
+
+    public function testAGradientCountsByItsWorstStop(): void
+    {
+        $results = $this->check(['gradient' => ['bg' => 'bg-brand-gradient', 'text' => 'text-white']], true);
+
+        // White passes on the indigo stop (6.29) and fails on the sky stop (2.77).
+        self::assertFalse($results['gradient']['pass']);
+        self::assertEqualsWithDelta(2.77, $results['gradient']['ratio'], 0.01);
+    }
+
+    public function testAColourThatCannotBeFoundFailsInsteadOfPassing(): void
+    {
+        $results = $this->check([
+            'mystery' => ['bg' => 'bg-brand-sunset', 'text' => 'text-white'],
+            'linear' => 'bg-linear-to-r from-primary to-accent text-white',
+            'ink' => 'bg-white text-ink',
+        ], true);
+
+        self::assertFalse($results['mystery']['pass']);
+        self::assertNull($results['mystery']['ratio']);
+        self::assertStringContainsString('bg-brand-sunset', (string)$results['mystery']['error']);
+        self::assertStringContainsString('bg-linear-to-r', (string)$results['linear']['error']);
+        self::assertStringContainsString('text-ink', (string)$results['ink']['error']);
+    }
+
+    public function testStatesAndOtherUtilitiesAreNotColours(): void
+    {
+        $results = $this->check([
+            'states' => 'hover:bg-black dark:text-white bg-white md:bg-accent text-fg',
+            'sized' => 'text-lg text-center text-[14px] bg-cover bg-center bg-white text-fg',
+            'arbitrary' => 'bg-[#111827] text-[rgb(255,255,255)]',
+            'important' => '!bg-white !text-fg',
+        ], true);
+
+        self::assertSame('text-fg on bg-white', $results['states']['pair']);
+        self::assertTrue($results['states']['pass']);
+        self::assertSame('text-fg on bg-white', $results['sized']['pair']);
+        self::assertNull($results['sized']['error']);
+        self::assertEqualsWithDelta(17.74, $results['arbitrary']['ratio'], 0.01);
+        self::assertTrue($results['important']['pass']);
+    }
+
+    public function testPairsOfPartsLargeTextAndSkippedChoices(): void
+    {
+        $options = [
+            'solid' => ['label' => 'Solid', 'fill' => 'bg-primary', 'label-text' => 'text-white', 'border' => 'border-primary'],
+            'grey' => ['label' => 'Grey', 'fill' => 'bg-white', 'label-text' => 'text-[#949494]'],
+            'photo' => ['label' => 'Photo', 'fill' => 'bg-cover', 'label-text' => 'text-white'],
+        ];
+
+        $normal = $this->check($options, ['pairs' => [['label-text', 'fill']], 'skip' => ['photo']]);
+        self::assertTrue($normal['solid']['pass']);
+        self::assertSame('text-white on bg-primary', $normal['solid']['pair']);
+        // #949494 on white is 3.03:1: under 4.5, over 3.
+        self::assertFalse($normal['grey']['pass']);
+        self::assertArrayNotHasKey('photo', $normal);
+
+        $large = $this->check($options, ['pairs' => [['label-text', 'fill']], 'large' => true, 'skip' => ['photo']]);
+        self::assertTrue($large['grey']['pass']);
+        self::assertSame(3.0, $large['grey']['min']);
+    }
+
+    public function testAutoIsTheTemplatesAndIsNotChecked(): void
+    {
+        $group = Group::fromConfig('tone', ['auto' => 'Block default'], ['dark' => 'bg-fg text-white']);
+        $results = Contrast::check($group->options, true, self::COLORS, self::PAGE);
+
+        self::assertSame(['dark'], array_column($results['results'], 'key'));
+        self::assertSame([], $results['skipped']);
+    }
+
+    public function testASettingOfTheWrongShapeIsRefused(): void
+    {
+        foreach (['yes', ['pairs' => 'text'], ['pairs' => [['text']]], ['large' => 'big'], ['skip' => 'photo'], ['min' => 3]] as $setting) {
+            try {
+                Contrast::setting($setting);
+                self::fail('accepted: ' . json_encode($setting));
+            } catch (InvalidArgumentException $e) {
+                self::assertNotSame('', $e->getMessage());
+            }
+        }
+
+        self::assertSame(['pairs' => [[null, null]], 'min' => 4.5, 'skip' => []], Contrast::setting(true));
+        self::assertSame(['pairs' => [['text', 'bg']], 'min' => 3.0, 'skip' => ['photo']], Contrast::setting(['pairs' => [['text', 'bg']], 'large' => true, 'skip' => ['photo']]));
+    }
+
+    public function testAColourValueThatDoesNotParseIsNamed(): void
+    {
+        $results = $this->check(['brand' => 'bg-primary text-white'], true, ['primary' => 'var(--brand-primary)']);
+
+        self::assertFalse($results['brand']['pass']);
+        self::assertStringContainsString('var(--brand-primary)', (string)$results['brand']['error']);
+
+        $loop = $this->check(['brand' => 'bg-primary text-white'], true, ['primary' => 'accent', 'accent' => 'primary']);
+        self::assertStringContainsString('primary', (string)$loop['brand']['error']);
+    }
+
+    /**
+     * @param array<string,mixed> $raw Options as a config writes them
+     * @param array<string,mixed>|null $colors Replaces the sample colours
+     * @param array{fill:string,text:string}|null $page
+     * @return array<string,array<string,mixed>> Result per choice key
+     */
+    private function check(array $raw, mixed $setting, ?array $colors = null, ?array $page = null): array
+    {
+        $group = Group::fromConfig('tone', [], $raw);
+        $results = Contrast::check($group->options, $setting, $colors ?? self::COLORS, $page ?? self::PAGE);
+
+        return array_column($results['results'], null, 'key');
+    }
+}

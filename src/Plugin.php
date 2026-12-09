@@ -16,6 +16,7 @@ use Override;
 use Throwable;
 use wmd\designfield\http\SettingsScreen;
 use wmd\designfield\console\CheckCommand;
+use wmd\designfield\console\RenameCommand;
 use wmd\designfield\console\SchemaCommand;
 use wmd\designfield\console\UsageCommand;
 use wmd\designfield\fields\Design;
@@ -86,7 +87,7 @@ class Plugin extends BasePlugin
      */
     protected array $vite = ['resources/js/cp.ts'];
 
-    protected array $commands = [SchemaCommand::class, CheckCommand::class, UsageCommand::class];
+    protected array $commands = [SchemaCommand::class, CheckCommand::class, UsageCommand::class, RenameCommand::class];
 
     // Public Methods
     // =========================================================================

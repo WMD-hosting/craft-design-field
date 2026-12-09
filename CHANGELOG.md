@@ -1,5 +1,13 @@
 # Release Notes for Design Field
 
+## Unreleased
+
+### Added
+- `design-field:check` measures text contrast on the choices of an option with a `contrast` setting, as WCAG 2 does, and fails below 4.5:1 (3:1 with `large`). The site names its colours in `colors` (hex, `rgb()`, `oklch()`, a list for a gradient), with `pageColors` under see-through choices and `colorSchemes` checked one by one. A class whose colour it cannot read fails too, so no pair passes unmeasured; a setting of the wrong shape is a finding, never a configuration that does not build (README, "Contrast check").
+- `design-field:check` reads every stored Design value (every element with the field, every site, drafts and the blocks of a page's draft; not revisions) and fails on a choice its option no longer offers, naming the option, the blocks and the count. Such a block rendered the option's default and could not be saved until someone picked another choice.
+- `renames` in the config file: `option => [old choice => new choice]`, read like the option's `aliases` at once, so pages show the new choice and the check passes as soon as it is live. The check notes how many blocks still store an old key, and fails on a rename that does nothing.
+- `design-field:rename` rewrites stored keys that `renames` or `aliases` name to their new key: a dry run, or `--apply`. An element that also stores a choice that is gone is left as it is and listed (README, "Removing or renaming a choice").
+
 ## 2.0.0-beta.12 - 2026-12-03
 
 ### Fixed

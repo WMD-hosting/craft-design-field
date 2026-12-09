@@ -205,6 +205,31 @@ class DesignValue implements ArrayAccess, JsonSerializable, Stringable
     }
 
     /**
+     * Stored keys that a rename or an alias turns into another choice: what
+     * `design-field:rename` rewrites, so the rename can go from the configuration later.
+     *
+     * @return array<string,array{0:string,1:string}> Group handle => [stored key, the choice it reads as]
+     *
+     * @author WMD
+     * @since 2.0.0
+     */
+    public function renamed(): array
+    {
+        $renamed = [];
+
+        foreach ($this->groups as $handle => $group) {
+            $raw = $this->_rawKey($handle);
+            $resolved = $group->resolveKey($raw);
+
+            if ($raw !== null && $resolved !== null && $resolved !== $raw) {
+                $renamed[$handle] = [$raw, $resolved];
+            }
+        }
+
+        return $renamed;
+    }
+
+    /**
      * Input that was not a key map, or null when the value came from one.
      *
      * The value then holds every default; saving it would reset the block's

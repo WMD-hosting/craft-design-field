@@ -132,6 +132,7 @@ class Group
      * @param bool $textOnly Buttons show only their label: no icon, no "Aa" sample
      * @param string $section Heading the option is listed under in the panel ('' for none)
      * @param string[] $hidden Keys the picker leaves out unless a block has them (still valid options)
+     * @param mixed $contrast The `contrast` setting, as written: null when the check leaves the group out ({@see \wmd\designfield\helpers\Contrast::setting()})
      *
      * @author WMD
      * @since 1.0.0
@@ -150,6 +151,7 @@ class Group
         public readonly bool $textOnly = false,
         public readonly string $section = '',
         public readonly array $hidden = [],
+        public readonly mixed $contrast = null,
     ) {
     }
 
@@ -244,6 +246,7 @@ class Group
             columns: (int)($config['columns'] ?? 0),
             textOnly: !empty($config['textOnly']),
             section: trim((string)($config['section'] ?? '')),
+            contrast: ($config['contrast'] ?? false) === false ? null : $config['contrast'],
         );
     }
 
@@ -298,6 +301,7 @@ class Group
             textOnly: (bool)($overrides['textOnly'] ?? $this->textOnly),
             section: trim((string)($overrides['section'] ?? $this->section)),
             hidden: array_values(array_diff($this->hidden, [$default])),
+            contrast: $this->contrast,
         );
     }
 
@@ -340,6 +344,7 @@ class Group
             textOnly: $this->textOnly,
             section: $this->section,
             hidden: $this->hidden,
+            contrast: $this->contrast,
         );
     }
 
@@ -380,6 +385,7 @@ class Group
             textOnly: $this->textOnly,
             section: $this->section,
             hidden: $this->hidden,
+            contrast: $this->contrast,
         );
     }
 
@@ -421,6 +427,7 @@ class Group
             textOnly: $this->textOnly,
             section: $text($this->section),
             hidden: $this->hidden,
+            contrast: $this->contrast,
         );
     }
 
@@ -456,6 +463,7 @@ class Group
             textOnly: $this->textOnly,
             section: $this->section,
             hidden: $hidden,
+            contrast: $this->contrast,
         );
     }
 

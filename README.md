@@ -145,7 +145,8 @@ A profile that names a group that is gone, a token file that is missing or a syn
 | `tokens` / `options` | A token file name, or inline `key => classes` / `key => [label, icon, swatch, swatchText, percent, image, description, ...parts]` |
 | `default` | Default key (first option, or `auto`) |
 | `auto` | `true` or a label: adds an `auto` option; templates fall back with `keyOr()` |
-| `aliases` | `old => new`, so renaming a key never breaks saved entries |
+| `aliases` | `old => new`, so renaming a key never breaks saved entries (the same as [`renames`](#removing-or-renaming-a-choice), written on the group) |
+| `contrast` | `true`, or `['pairs' => …, 'large' => true, 'skip' => […]]`: check the text contrast of each choice ([Contrast check](#contrast-check)) |
 | `input` | `buttons`, `select`, `swatches`, `tiles`, `position`, `slider`, `toggle` (default: buttons when they fit, else select). `toggle` is a switch for a group with exactly two options, the first being "off" |
 | `iconsOnly` | Buttons show only their icon, with the label read out |
 | `columns` | Cells per row for `position` (default: one row, or the shape a position set's keys name) |
@@ -258,7 +259,7 @@ The **Looks** and **Presets** tabs, and **Customize this block** on the Preview 
 - **Looks**: how options look to editors. **Quick switch** shows every option of one style another way on every block (Icons as Labels only, for editors who prefer words); an option that cannot take the new style keeps its own. **Option looks** has one row per option, most used first: its look on every block that has it, and the section heading it is listed under. A look saved here wins over the looks in the config file (`inputs`, `groupOverrides`, `profileOverrides`). A look for one block only is set on the Preview tab (**Customize this block**). Order, last wins: config file, quick switch, option looks, this block. **Labels and icons** opens one option's choices: another name and another icon (Craft's icon picker) for each, on every block, so Tab size can read S · M · L instead of "Aa" samples with the Labels only look. An empty cell keeps what the config file says; only what editors read changes, saved values and templates use the keys (`inputs.meta`). **Try these looks** shows one block's panel with the looks as they stand in the form, before a save: it follows the quick switch at once, and a changed row after the block is picked again.
 - **Presets**: one row per [preset](#presets): the block (or every block), its name, and its choices as `group=key, group=key`. A save is refused, with the reason, when a choice names a group or key no block has. When `design-field.php` has a `presets` key, that file wins and the tab shows its presets read only.
 
-- **Configuration**: what `design-field:check` prints. The configuration check (a config file left at the Craft 5 path, blocks in the file this install does not have, fields set to a missing block, preset choices no block offers, option pictures missing under the web root) and the [template check](#template-check), one row per finding.
+- **Configuration**: what `design-field:check` prints, except the scan of stored choices, which reads every element and runs in the console only. The configuration check (a config file left at the Craft 5 path, blocks in the file this install does not have, fields set to a missing block, preset choices no block offers, option pictures missing under the web root, [contrast](#contrast-check), [renames](#removing-or-renaming-a-choice) that do nothing) and the [template check](#template-check), one row per finding.
 - **Preview**: the real Design panel of any block, with its defaults and presets. Layouts show and hide their options and presets apply; the choices made in it are never saved. The panel ends with **Customize this block**: one dropdown per option with the looks it can take on this block, for a look on this block only (a long list as a dropdown here, buttons everywhere else). The panel shows a look as soon as it is picked, before anything is saved; **Save** then writes the looks of this block to the settings file (`inputs.profiles`), where admin changes are allowed. "As on every block" removes the block's own look. Under the panel, the block's group handles and keys, for writing `presets`. With `blockPreviewUrl` in the config file, the block itself renders next to the panel and follows every change, drawn at a real desktop (1280), tablet (768) or mobile (375) width and scaled to fit, so its breakpoints are the device's:
 
   ```php
@@ -313,7 +314,7 @@ A database that applied such a project config before the plugin had the rule dro
 
 ## Template check
 
-Options and the templates that render them, checked against each other: options a block offers that no template reads (editors change them and nothing happens), template reads of options a block does not offer (always the default), layout options without a template file, and template files no layout option reaches. It also runs the configuration check.
+Options and the templates that render them, checked against each other: options a block offers that no template reads (editors change them and nothing happens), template reads of options a block does not offer (always the default), layout options without a template file, and template files no layout option reaches. It also runs the configuration check, the [contrast check](#contrast-check) and the check of [stored choices](#removing-or-renaming-a-choice), so one command in your deploy stops all of them.
 
 ```bash
 php artisan design-field:check          # exit code 1 when there is something to fix
@@ -329,6 +330,68 @@ It reads `design.x`, `design.has('x')`, `design.get('x')`, `design.classes('x', 
     'code' => ['app'],                     // PHP that reads options too
 ],
 ```
+
+## Contrast check
+
+`design-field:check` measures the text on each choice of an option against its fill, the way WCAG 2 does, and fails below 4.5:1 (3:1 for large text). It is an error, not a warning: a deploy that runs the check stops there. Options are checked only when they say so:
+
+```php
+'colors' => [
+    'bg' => '#ffffff', 'fg' => '#111827', 'surface' => '#f1f5f9',
+    'primary' => '#4f46e5', 'primary-fg' => 'white', 'accent' => '#0ea5e9',
+    'brand-gradient' => ['#4f46e5', '#0ea5e9'],      // a gradient: every stop is checked
+],
+'pageColors' => ['fill' => 'bg', 'text' => 'fg'],   // what a see-through choice sits on
+'colorSchemes' => ['dark' => ['bg' => '#0b1020', 'fg' => '#f1f5f9']],
+
+'groups' => [
+    'tone' => ['tokens' => 'accent', 'contrast' => true],
+    'button' => ['tokens' => 'button', 'contrast' => ['pairs' => [['label', 'fill']]]],
+    'heroTone' => ['tokens' => 'accent', 'contrast' => ['large' => true, 'skip' => ['photo']]],
+],
+```
+
+- **The colours come from the config.** A class's colour usually sits behind a theme variable, a brand file and a colour the browser computes, which the plugin cannot follow, so `colors` names them: a colour name (what follows `bg-` or `text-`) and its value. A value is `#rgb`, `#rrggbb` (with alpha too), `rgb()`, `oklch()` (Tailwind 4's palette), `white`, `black`, `transparent`, another name in the map, or a list of them for a gradient's stops. A config file is PHP, so it can read the values from your brand files.
+- **`contrast` on a group** turns the check on for it. `true` reads each choice's text colour (`text-…`) and fill (`bg-…`) from all its classes; `pairs` names token parts instead, `[text part, fill part]`, for a choice with more than one pair. `large` lowers the minimum to 3:1, and `skip` lists choices not to check (a photo behind the text).
+- **How classes are read.** `/10` is alpha, and `bg-[#123456]` is read as written. Classes with a variant (`hover:`, `dark:`, `md:`) are states, not what the block shows, and are not read; `text-lg` and `bg-cover` are no colours and are passed over. A choice without a fill sits on the page fill, one with a see-through fill on the page fill below it, and one without a text colour has the page text (`pageColors`, by default a white fill and black text). A gradient counts by its worst stop.
+- **Every scheme.** The colours are checked as they are, then with each of `colorSchemes` laid over them. A finding names its scheme: `Contrast (dark): Section tone, “Plain”: …`.
+- **Nothing passes unmeasured.** A class whose colour is not in `colors`, a value that is no colour and a `contrast` setting of another shape are errors too. None of them stops the configuration from building: the pages render as before, and only the check fails.
+
+```
+ERROR  Contrast: Section tone, “Sky”: text-white on bg-accent is 2.77:1, below 4.5:1.
+INFO   Contrast checked: 8 choices in 2 options, 2 schemes (1 skipped).
+```
+
+The settings page shows the same findings on its **Configuration** tab.
+
+## Removing or renaming a choice
+
+A block that stores a choice its option no longer offers renders that option's default, and no save of it passes validation until someone picks another choice. So `design-field:check` reads every stored Design value and fails on such a choice, naming the option, the blocks and how many:
+
+```
+ERROR  Section tone: “brand” is stored in 3 blocks (Hero 2, Call to action 1) but is no longer a choice. Restore it, or rename it in “renames” and run design-field:rename --apply.
+```
+
+It reads every element with a Design field (entries, nested entries, a plugin's own elements), on every site, drafts included, and counts a block in a page's draft as a draft; revisions are history and are left out, the blocks of a page's revision with them. Because it reads every element it runs in the console only, never on a page load. Keys of options a block's profile does not show are not findings: they are kept on purpose, so switching a block's profile back loses nothing.
+
+To rename a choice, say so in the config file:
+
+```php
+'renames' => [
+    'tone' => ['brand' => 'primary'],   // option => [old choice => new choice]
+],
+```
+
+A rename reads like an [alias](#group-settings) of that option, on every block that has it: as soon as the config is live, pages show the new choice and the check passes. The check then notes how many blocks still store the old key. `design-field:rename` rewrites them:
+
+```bash
+php artisan design-field:rename           # dry run: what would change, by option and block
+php artisan design-field:rename --apply   # write it
+```
+
+It follows `renames` and every group's `aliases`, saves each element on each of its sites (drafts too) with the new key, and leaves the rest of the stored choices as they were. An element that also stores a choice that is gone is left alone and listed, since saving it would be refused or would write the default over that choice: restore that choice, or rename it too, and run the command again. It exits with 1 when it left or could not save anything. Once the check no longer notes the old key, the rename can go from the config file.
+
+The check also fails on a rename that does nothing: an option that is not there, an old key that is still a choice wherever the new one is, or a new key the option does not offer. An option that blocks define each for themselves (a `variant` in two profiles) is renamed per block: the rename works for every block whose option offers the new key and no longer the old one, and the others keep reading their own choices.
 
 ## Schema for agents and tools
 
