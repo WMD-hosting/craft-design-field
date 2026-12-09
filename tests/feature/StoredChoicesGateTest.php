@@ -6,6 +6,7 @@ namespace wmd\designfield\tests\feature;
 use CraftCms\Cms\Database\Table;
 use CraftCms\Cms\Entry\Data\EntryType;
 use CraftCms\Cms\Entry\Elements\Entry;
+use CraftCms\Cms\Field\Matrix;
 use CraftCms\Cms\FieldLayout\FieldLayoutTab;
 use CraftCms\Cms\FieldLayout\LayoutElements\CustomField;
 use CraftCms\Cms\Plugin\Testing\PluginTestCase;
@@ -17,6 +18,7 @@ use CraftCms\Cms\Support\Facades\Drafts;
 use CraftCms\Cms\Support\Facades\Elements;
 use CraftCms\Cms\Support\Facades\EntryTypes;
 use CraftCms\Cms\Support\Facades\Fields;
+use CraftCms\Cms\Support\Facades\Revisions;
 use CraftCms\Cms\Support\Facades\Sections;
 use CraftCms\Cms\Support\Facades\Sites;
 use Illuminate\Support\Facades\Artisan;
@@ -154,15 +156,81 @@ final class StoredChoicesGateTest extends PluginTestCase
         self::assertSame($stored, $this->storedContent($block->id));
     }
 
+    public function testARenameOfABlockOnlyOptionWorksWhereOneBlockNoLongerOffersTheOldKey(): void
+    {
+        // Each block defines its own Variant; the rename does its work for the hero.
+        $this->useConfig([], ['variant' => ['wide' => 'media', 'narrow' => 'split']], [
+            'blockCta' => ['tone', 'spacing', 'variant' => ['label' => 'Variant', 'options' => ['wide' => 'p-0', 'narrow' => 'p-4']]],
+            'blockHero' => ['variant' => ['label' => 'Variant', 'options' => ['split' => 'p-0', 'media' => 'p-4', 'narrow' => 'p-8']]],
+        ]);
+
+        Artisan::call('design-field:check');
+        $output = Artisan::output();
+        self::assertStringNotContainsString('“wide” → “media”', $output);
+        self::assertStringContainsString('Renames: Variant “narrow” → “split” does nothing, since “narrow” is still a choice.', $output);
+    }
+
+    public function testNestedBlocksAreReadInPageDraftsButNotInRevisions(): void
+    {
+        $page = $this->page(['tone' => 'brand']);
+        $live = Entry::find()->ownerId($page->id)->status(null)->one();
+
+        // The revision keeps “brand”, the live block moves on, and a draft of the page adds a block with it.
+        Revisions::createRevision($page, force: true);
+        $live->setFieldValue('design', ['tone' => 'dark']);
+        self::assertTrue(Elements::saveElement($live), implode(' ', $live->errors()->all()));
+        $draft = Drafts::createDraft(Entry::find()->id($page->id)->status(null)->one());
+        $draft->setFieldValue('pageBuilder', [
+            'sortOrder' => [$live->id, 'new1'],
+            'entries' => [
+                $live->id => ['type' => 'blockCta', 'fields' => ['design' => ['tone' => 'dark']]],
+                'new1' => ['type' => 'blockCta', 'fields' => ['design' => ['tone' => 'brand']]],
+            ],
+        ]);
+        self::assertTrue(Elements::saveElement($draft), implode(' ', $draft->errors()->all()));
+        $inDraft = Entry::find()->primaryOwnerId($draft->id)->status(null)->all();
+        $added = array_values(array_filter($inDraft, fn(Entry $block) => $block->getFieldValue('design')->tone->key === 'brand'));
+        self::assertCount(1, $added, 'the draft holds the new block');
+        $added = $added[0];
+
+        self::assertTrue(
+            DB::table(Table::ELEMENTS . ' as elements')
+                ->join(Table::ELEMENTS_SITES . ' as elements_sites', 'elements_sites.elementId', '=', 'elements.id')
+                ->whereNotNull('elements.revisionId')
+                ->where('elements_sites.content', 'like', '%"brand"%')
+                ->exists(),
+            'a revision of the block still stores “brand”',
+        );
+
+        $this->useConfig(['tone' => $this->without(self::TONE, 'brand')]);
+
+        self::assertSame(1, Artisan::call('design-field:check'));
+        self::assertStringContainsString('Tone: “brand” is stored in 1 block (Call to action 1; 1 of them a draft) but is no longer a choice.', Artisan::output());
+
+        $this->useConfig(['tone' => $this->without(self::TONE, 'brand')], ['tone' => ['brand' => 'dark']]);
+
+        $exit = Artisan::call('design-field:rename', ['--apply' => true]);
+        $output = Artisan::output();
+        self::assertSame(0, $exit, $output);
+        self::assertStringContainsString('Rewrote 1 block.', $output);
+        foreach ($this->storedContent($added->id) as $content) {
+            self::assertStringNotContainsString('"brand"', $content);
+        }
+
+        $this->useConfig(['tone' => $this->without(self::TONE, 'brand')]);
+        self::assertSame(0, Artisan::call('design-field:check'), Artisan::output());
+    }
+
     /**
      * @param array<string,array<string,mixed>> $groups Replaces the sample groups
      * @param array<string,mixed> $renames
+     * @param array<string,mixed> $profiles Replaces the sample profiles
      */
-    private function useConfig(array $groups, array $renames = []): void
+    private function useConfig(array $groups, array $renames = [], array $profiles = []): void
     {
         $config = [
             'groups' => $groups + ['tone' => self::TONE, 'spacing' => self::SPACING],
-            'profiles' => ['blockCta' => ['tone', 'spacing']],
+            'profiles' => $profiles ?: ['blockCta' => ['tone', 'spacing']],
             'renames' => $renames,
         ];
 
@@ -263,6 +331,43 @@ final class StoredChoicesGateTest extends PluginTestCase
         self::assertNotNull($there, 'the block is on the second site');
         $there->setFieldValue('design', $design);
         self::assertTrue(Elements::saveElement($there), implode(' ', $there->errors()->all()));
+    }
+
+    /**
+     * A page whose page builder holds one Call to action block.
+     *
+     * @param array<string,string> $design
+     */
+    private function page(array $design): Entry
+    {
+        $field = new Design(['name' => 'Design', 'handle' => 'design']);
+        self::assertTrue(Fields::saveField($field));
+        $blockType = new EntryType(['name' => 'Call to action', 'handle' => 'blockCta', 'hasTitleField' => false]);
+        $blockType->getFieldLayout()->tab('Content', static fn(FieldLayoutTab $tab) => $tab->add(CustomField::make($field)));
+        self::assertTrue(EntryTypes::saveEntryType($blockType));
+        $builder = new Matrix(['name' => 'Page builder', 'handle' => 'pageBuilder']);
+        $builder->setEntryTypes([$blockType]);
+        self::assertTrue(Fields::saveField($builder));
+        $pageType = new EntryType(['name' => 'Page', 'handle' => 'page']);
+        $pageType->getFieldLayout()->tab('Content', static fn(FieldLayoutTab $tab) => $tab->add(CustomField::make($builder)));
+        self::assertTrue(EntryTypes::saveEntryType($pageType));
+        $section = new Section([
+            'name' => 'Pages',
+            'handle' => 'pages',
+            'type' => SectionType::Channel,
+            'siteSettings' => [new SectionSiteSettings(['siteId' => Sites::getPrimarySite()->id])],
+            'entryTypes' => [$pageType],
+        ]);
+        self::assertTrue(Sections::saveSection($section));
+
+        $page = new Entry();
+        $page->sectionId = $section->id;
+        $page->typeId = $pageType->id;
+        $page->title = 'Home';
+        $page->setFieldValue('pageBuilder', ['new1' => ['type' => 'blockCta', 'fields' => ['design' => $design]]]);
+        self::assertTrue(Elements::saveElement($page), implode(' ', $page->errors()->all()));
+
+        return $page;
     }
 
     /**

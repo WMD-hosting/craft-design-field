@@ -372,7 +372,7 @@ A block that stores a choice its option no longer offers renders that option's d
 ERROR  Section tone: “brand” is stored in 3 blocks (Hero 2, Call to action 1) but is no longer a choice. Restore it, or rename it in “renames” and run design-field:rename --apply.
 ```
 
-It reads every element with a Design field (entries, nested entries, a plugin's own elements), on every site, drafts included; revisions are history and are left out. Because it reads every element it runs in the console only, never on a page load. Keys of options a block's profile does not show are not findings: they are kept on purpose, so switching a block's profile back loses nothing.
+It reads every element with a Design field (entries, nested entries, a plugin's own elements), on every site, drafts included, and counts a block in a page's draft as a draft; revisions are history and are left out, the blocks of a page's revision with them. Because it reads every element it runs in the console only, never on a page load. Keys of options a block's profile does not show are not findings: they are kept on purpose, so switching a block's profile back loses nothing.
 
 To rename a choice, say so in the config file:
 
@@ -391,7 +391,7 @@ php artisan design-field:rename --apply   # write it
 
 It follows `renames` and every group's `aliases`, saves each element on each of its sites (drafts too) with the new key, and leaves the rest of the stored choices as they were. An element that also stores a choice that is gone is left alone and listed, since saving it would be refused or would write the default over that choice: restore that choice, or rename it too, and run the command again. It exits with 1 when it left or could not save anything. Once the check no longer notes the old key, the rename can go from the config file.
 
-The check also fails on a rename that does nothing: an option that is not there, an old key that is still a choice, or a new key the option does not offer.
+The check also fails on a rename that does nothing: an option that is not there, an old key that is still a choice wherever the new one is, or a new key the option does not offer. An option that blocks define each for themselves (a `variant` in two profiles) is renamed per block: the rename works for every block whose option offers the new key and no longer the old one, and the others keep reading their own choices.
 
 ## Schema for agents and tools
 

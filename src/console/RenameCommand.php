@@ -66,7 +66,7 @@ class RenameCommand extends Command
         $rows = [];
         $skipped = [];
 
-        foreach ($stored->each() as ['element' => $element, 'handle' => $handle, 'value' => $value, 'block' => $block]) {
+        foreach ($stored->each() as ['element' => $element, 'handle' => $handle, 'value' => $value, 'block' => $block, 'draft' => $draft]) {
             $renamed = $value->renamed();
 
             if ($renamed === []) {
@@ -90,7 +90,7 @@ class RenameCommand extends Command
             $rows[] = [
                 'id' => (int)$element->id,
                 'block' => $block,
-                'draft' => $element->getIsDraft(),
+                'draft' => $draft,
                 'labels' => array_map(static fn(Group $group) => $group->label, $value->groups()),
                 'invalid' => [],
                 'renamed' => $renamed,

@@ -8,6 +8,7 @@
 namespace wmd\designfield\services;
 
 use CraftCms\Cms\Element\Contracts\ElementInterface;
+use CraftCms\Cms\Element\Contracts\NestedElementInterface;
 use CraftCms\Cms\Element\Enums\ElementCapability;
 use CraftCms\Cms\Field\Fields;
 use Generator;
@@ -22,8 +23,11 @@ use wmd\designfield\models\DesignValue;
  * Every field layout with a Design field is read, so entries, nested entries and a
  * plugin's own elements alike, on each of their sites (a key one site stores and the
  * others do not is still found) and with their drafts, which an editor will publish.
- * Revisions are history and are left out. It reads every element, so it runs in the
- * console only: a page load asks {@see Usage::counts()}, which is kept for a day.
+ * That takes in the blocks of a page's draft too: a query that names no field or owner
+ * does not leave out nested elements whose owner is a draft. Revisions are history and
+ * are left out, the blocks of a page's revision with them, since those are revisions
+ * too. It reads every element, so it runs in the console only: a page load asks
+ * {@see Usage::counts()}, which is kept for a day.
  *
  * @author WMD
  * @since 2.0.0
@@ -39,13 +43,15 @@ class StoredValues
     // =========================================================================
 
     /**
-     * @return Generator<int,array{element:ElementInterface,handle:string,value:DesignValue,block:string}> One per element, site and Design field
+     * @return Generator<int,array{element:ElementInterface,handle:string,value:DesignValue,block:string,draft:bool}> One per element, site and Design field; `draft` when the element, or the page it sits in, is a draft
      *
      * @author WMD
      * @since 2.0.0
      */
     public function each(): Generator
     {
+        $drafts = [];
+
         foreach ($this->fields->getAllLayouts() as $layout) {
             $handles = [];
 
@@ -78,7 +84,7 @@ class StoredValues
                     }
 
                     if ($value instanceof DesignValue) {
-                        yield ['element' => $element, 'handle' => $handle, 'value' => $value, 'block' => self::blockName($element)];
+                        yield ['element' => $element, 'handle' => $handle, 'value' => $value, 'block' => self::blockName($element), 'draft' => $this->_inDraft($element, $drafts)];
                     }
                 }
             }
@@ -103,5 +109,40 @@ class StoredValues
         }
 
         return is_string($name) && $name !== '' ? $name : $element::displayName();
+    }
+
+    // Private Methods
+    // =========================================================================
+
+    /**
+     * Whether the element is a draft or sits in one: a block of a page's draft is not
+     * live either. Owners are looked up once each.
+     *
+     * @param ElementInterface $element
+     * @param array<int,bool> $owners Owner ID => whether it is in a draft
+     * @return bool
+     */
+    private function _inDraft(ElementInterface $element, array &$owners): bool
+    {
+        if ($element->getIsDraft()) {
+            return true;
+        }
+
+        if (!$element instanceof NestedElementInterface || ($ownerId = $element->getPrimaryOwnerId()) === null) {
+            return false;
+        }
+
+        if (!isset($owners[$ownerId])) {
+            // A block whose page is gone says nothing about drafts.
+            $owners[$ownerId] = false;
+
+            try {
+                $owner = $element->getPrimaryOwner();
+                $owners[$ownerId] = $owner !== null && $this->_inDraft($owner, $owners);
+            } catch (Throwable) {
+            }
+        }
+
+        return $owners[$ownerId];
     }
 }

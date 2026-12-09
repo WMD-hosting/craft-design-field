@@ -74,7 +74,7 @@ A stored key that is no longer a choice resolves to the group's default (`Group:
 
 Errors, so the check exits 1. One line per option and key, blocks named as `check` names them (the entry type's name, or the plugin element's).
 
-**The scan.** It covers every field layout that holds a Design field (`Fields::findFieldUsages`), so entries, nested entries and plugin elements. It reads every site's row, so a key stored on one site only is found. It covers drafts, which are content an editor will publish, and leaves out revisions, which are history. Counts are elements, not site rows.
+**The scan.** It covers every field layout that holds a Design field (`Fields::findFieldUsages`), so entries, nested entries and plugin elements. It reads every site's row, so a key stored on one site only is found. It covers drafts, which are content an editor will publish, and leaves out revisions, which are history. Blocks in a page's draft are read as well: a nested-element query that names no field or owner does not filter by its owner, and the note counts them as drafts. The blocks of a page's revision are revisions themselves, so they stay out. Counts are elements, not site rows.
 
 The scan runs only in the console command. The settings page calls `Health::check()` on each load, and reading every element is too slow for that (the reason `CountUsage` is a queue job).
 
@@ -93,7 +93,7 @@ The scan runs only in the console command. The settings page calls `Health::chec
 
 - `renames` is the site-wide spelling of each group's existing `aliases`. The registry adds `renames[group]` to the aliases of every definition of that group: shared, per-profile, profile-local. So once the config is deployed, pages render the new choice and the check passes, before any rewrite. One behaviour, two places to write it. `aliases` stays as it is.
 - `check` notes (info, not failing) how many blocks still store an old key, so you know when a rename can go: `Section tone: 3 blocks still store “brand”, read as “primary”. design-field:rename --apply rewrites them.`
-- `check` errors on a rename that does nothing: its new key is no choice of the option, or its old key still is one.
+- `check` errors on a rename that does nothing: its new key is no choice of the option, or its old key still is one wherever the new key is. An option that blocks each define for themselves (`variant` in two profiles) has one definition per block, so a rename passes when any of them offers the new key and no longer the old one.
 
 ### `design-field:rename`
 
@@ -115,3 +115,5 @@ Each test fails on the old code first.
 - **Unit, `Contrast` helper:** parsing each colour form; `#767676`/`#777777` on white; alpha laid over the page; the worst gradient stop; `oklch`; a class with a variant skipped; `text-lg` passed over; an unresolved pair.
 - **Feature, `design-field:check`:** exit code 1 and the message for a low-contrast choice, an unresolved one and a scheme; exit 0 for a passing config; exit 1 and option, block and count for a gone key; exit 0 with the info line when a rename covers it; exit 1 for a rename that does nothing.
 - **Feature, `design-field:rename`:** the dry run changes nothing. `--apply` rewrites the raw stored content (asserted on `elements_sites.content` with the rename taken out of the config, since `keys()` would show the new key through the alias anyway), covers a draft and a second site, and skips an element that also holds a gone key.
+- **Feature, nested blocks:** a page builder block whose page has a revision storing the gone key and a draft adding a block with it: only the draft's block is reported (as a draft), and `--apply` rewrites it.
+- **Feature, per-block option:** a `variant` rename that works for one profile passes, one that works for none fails.

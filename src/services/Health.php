@@ -394,7 +394,7 @@ class Health
             yield [
                 'id' => (int)$stored['element']->id,
                 'block' => $stored['block'],
-                'draft' => $stored['element']->getIsDraft(),
+                'draft' => $stored['draft'],
                 'labels' => array_map(static fn(Group $group) => $group->label, $value->groups()),
                 'invalid' => $value->invalid(),
                 'renamed' => $value->renamed(),
@@ -404,8 +404,8 @@ class Health
 
     /**
      * Renames that do nothing: an option that is not there, an old key that is still a
-     * choice (it reads as itself), a new key no definition of the option offers, or an
-     * entry of another shape.
+     * choice wherever the new key is (it reads as itself), a new key no definition of
+     * the option offers, or an entry of another shape.
      *
      * @param Registry $registry
      * @return list<array{level:string,message:string}>
@@ -443,13 +443,20 @@ class Health
             }
 
             foreach ($clean[$handle] ?? [] as $old => $new) {
-                $offers = static fn(string $key) => array_filter($definitions[$handle], static fn(Group $group) => isset($group->options[$key])) !== [];
+                // A block-only option is defined once per block, each with its own
+                // choices: the rename works for any definition that offers the new key
+                // and no longer the old one, so one such definition is enough.
+                $works = array_filter($definitions[$handle], static fn(Group $group) => !isset($group->options[$old]) && isset($group->options[$new]));
 
-                if ($offers($old)) {
-                    $findings[] = $this->_finding(self::ERROR, "Renames: $label “{$old}” → “{$new}” does nothing, since “{$old}” is still a choice. Remove the choice, or the rename.");
-                } elseif (!$offers($new)) {
-                    $findings[] = $this->_finding(self::ERROR, "Renames: $label “{$old}” → “{$new}”: “{$new}” is not a choice of $label.");
+                if ($works !== []) {
+                    continue;
                 }
+
+                $offersNew = array_filter($definitions[$handle], static fn(Group $group) => isset($group->options[$new])) !== [];
+
+                $findings[] = $offersNew
+                    ? $this->_finding(self::ERROR, "Renames: $label “{$old}” → “{$new}” does nothing, since “{$old}” is still a choice. Remove the choice, or the rename.")
+                    : $this->_finding(self::ERROR, "Renames: $label “{$old}” → “{$new}”: “{$new}” is not a choice of $label.");
             }
         }
 
