@@ -221,6 +221,26 @@ final class StoredChoicesGateTest extends PluginTestCase
         self::assertSame(0, Artisan::call('design-field:check'), Artisan::output());
     }
 
+    public function testApplyRewritesABlockOfALivePage(): void
+    {
+        $page = $this->page(['tone' => 'brand', 'spacing' => 'tight']);
+        $block = Entry::find()->ownerId($page->id)->status(null)->one();
+
+        $this->useConfig(['tone' => $this->without(self::TONE, 'brand')], ['tone' => ['brand' => 'dark']]);
+
+        $exit = Artisan::call('design-field:rename', ['--apply' => true]);
+        $output = Artisan::output();
+        self::assertSame(0, $exit, $output);
+        self::assertStringContainsString('Rewrote 1 block.', $output);
+        $content = $this->storedContent($block->id)[Sites::getPrimarySite()->id];
+        self::assertStringNotContainsString('"brand"', $content);
+        self::assertStringContainsString('"tight"', $content);
+        self::assertSame('dark', Entry::find()->ownerId($page->id)->status(null)->one()->getFieldValue('design')->tone->key);
+
+        $this->useConfig(['tone' => $this->without(self::TONE, 'brand')]);
+        self::assertSame(0, Artisan::call('design-field:check'), Artisan::output());
+    }
+
     /**
      * @param array<string,array<string,mixed>> $groups Replaces the sample groups
      * @param array<string,mixed> $renames
