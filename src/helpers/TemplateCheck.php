@@ -213,7 +213,7 @@ class TemplateCheck
      *
      * @param array<string,string> $files Template path (relative, with .twig) => source
      * @param array<string,array{groups:list<string>,layouts:list<string>}> $profiles Profile (entry type handle) => its option handles and layout keys
-     * @param array{blocks:string,everyBlock:list<string>,readInCode?:list<string>} $config `blocks` is the folder of a block's templates with `{type}`; `everyBlock` templates render for every block; `readInCode` options are read in PHP (codeReads())
+     * @param array{blocks:string,everyBlock:list<string>,readInCode?:list<string>,layouts?:array<string,string|list<string>>} $config `blocks` is the folder of a block's templates with `{type}`; `everyBlock` templates render for every block; `readInCode` options are read in PHP (codeReads()); `layouts` is profile => where its layouts are drawn outside that folder, with `{layout}` for the layout key
      * @return list<array{kind:string,profile:string,group?:string,file?:string,layout?:string}>
      *
      * @author WMD
@@ -297,6 +297,8 @@ class TemplateCheck
             }
 
             // Layouts render `{folder}/{key}.twig`; `_default` is the fallback, `_*` files are partials.
+            // `layouts` names other places a profile draws its layouts (`{layout}` is the key): a file
+            // there counts too. A pattern without `{layout}` would vouch for every layout with one file.
             if ($info['layouts'] !== []) {
                 $layoutFiles = [];
                 foreach ($own as $file) {
@@ -304,8 +306,21 @@ class TemplateCheck
                         $layoutFiles[] = basename($file, '.twig');
                     }
                 }
+                $patterns = array_filter(
+                    array_map('strval', (array)($config['layouts'][$profile] ?? [])),
+                    static fn(string $pattern) => str_contains($pattern, '{layout}'),
+                );
+                $drawnElsewhere = static function(string $layout) use ($patterns, $resolve): bool {
+                    foreach ($patterns as $pattern) {
+                        $path = str_replace('{layout}', $layout, $pattern);
+                        if ($resolve(str_ends_with($path, '.twig') ? substr($path, 0, -5) : $path) !== null) {
+                            return true;
+                        }
+                    }
+                    return false;
+                };
                 foreach ($info['layouts'] as $layout) {
-                    if ($layout !== '_default' && $layout !== 'auto' && !in_array($layout, $layoutFiles, true)) {
+                    if ($layout !== '_default' && $layout !== 'auto' && !in_array($layout, $layoutFiles, true) && !$drawnElsewhere($layout)) {
                         $findings[] = ['kind' => 'layout-without-file', 'profile' => $profile, 'layout' => $layout];
                     }
                 }
