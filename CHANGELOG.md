@@ -1,6 +1,6 @@
 # Release Notes for Design Field
 
-## Unreleased
+## 2.0.0-beta.15 - 2026-12-09
 
 ### Added
 - `contrast.text` names, per choice, the colour the contrast check measures its text in: choice key => a name in `colors` or a value (README, "Contrast check"). For a choice whose site CSS paints its text in a colour of its own on that fill, such as `bg-accent text-fg` where the stylesheet turns the text black or white for the accent: the check read `text-fg` as the page text and measured a pair the page never shows. The choice's classes and what it renders do not change. A key the option does not offer is an error.
