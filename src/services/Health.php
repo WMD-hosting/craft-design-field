@@ -12,6 +12,7 @@ use CraftCms\Cms\Field\Fields;
 use CraftCms\Cms\Field\Matrix;
 use InvalidArgumentException;
 use wmd\designfield\fields\Design;
+use wmd\designfield\helpers\Contrast;
 use wmd\designfield\helpers\Registry;
 use wmd\designfield\models\Group;
 
@@ -79,6 +80,7 @@ class Health
             array_map(fn(string $message) => $this->_finding(self::ERROR, $message), $registry->invalidPresetChoices()),
             $this->_missingImages($registry),
             $this->_typesWithoutProfile($registry),
+            $this->_contrast($registry),
         );
     }
 
@@ -261,6 +263,85 @@ class Health
         }
 
         return $bare === [] ? [] : [$this->_finding(self::INFO, 'Entry types with a Design field but no profile of their own show the `*` groups: ' . $this->_list($bare))];
+    }
+
+    /**
+     * Text contrast of the choices of every option with a `contrast` setting, in the
+     * site's colours (`colors`) and in each of its `colorSchemes`. A choice below its
+     * minimum, or one whose colours cannot be read, is an error: the check never passes
+     * a pair it could not measure. Options without the setting are not checked.
+     *
+     * @param Registry $registry
+     * @return list<array{level:string,message:string}>
+     */
+    private function _contrast(Registry $registry): array
+    {
+        $groups = array_filter($this->_allGroups($registry), static fn(Group $group) => $group->contrast !== null);
+
+        if ($groups === []) {
+            return [];
+        }
+
+        $config = $this->groups->config();
+        $colors = $config['colors'] ?? [];
+        $schemes = $config['colorSchemes'] ?? [];
+        $page = $config['pageColors'] ?? [];
+
+        foreach (['colors' => $colors, 'colorSchemes' => $schemes, 'pageColors' => $page] as $key => $value) {
+            if (!is_array($value)) {
+                return [$this->_finding(self::ERROR, "Contrast: “{$key}” in the configuration is not an array, so no contrast is checked.")];
+            }
+        }
+
+        $page = ['fill' => (string)($page['fill'] ?? '#ffffff'), 'text' => (string)($page['text'] ?? '#000000')];
+        $findings = [];
+        $checked = [];
+        $skipped = [];
+
+        foreach ($groups as $where => $group) {
+            $name = $group->label . (str_contains($where, '/') ? ' (' . strstr($where, '/', true) . ')' : '');
+
+            foreach (['' => []] + $schemes as $scheme => $overrides) {
+                $prefix = $scheme === '' ? 'Contrast' : "Contrast ($scheme)";
+
+                try {
+                    $result = Contrast::check($group->options, $group->contrast, array_replace($colors, (array)$overrides), $page);
+                } catch (InvalidArgumentException $e) {
+                    // The setting is read the same in every scheme: say it once.
+                    $findings[] = $this->_finding(self::ERROR, sprintf('Contrast: %s: %s', $name, $e->getMessage()));
+                    break;
+                }
+
+                foreach ($result['results'] as $pair) {
+                    $checked["$where/{$pair['key']}"] = true;
+
+                    if ($pair['pass']) {
+                        continue;
+                    }
+
+                    $findings[] = $this->_finding(self::ERROR, $pair['error'] !== null
+                        ? sprintf('%s: %s, “%s”: %s.', $prefix, $name, $pair['label'], $pair['error'])
+                        : sprintf('%s: %s, “%s”: %s is %s:1, below %s:1.', $prefix, $name, $pair['label'], $pair['pair'], number_format(floor((float)$pair['ratio'] * 100) / 100, 2), $pair['min']));
+                }
+
+                foreach ($result['skipped'] as $key) {
+                    $skipped["$where/$key"] = true;
+                }
+            }
+        }
+
+        $findings[] = $this->_finding(self::INFO, sprintf(
+            'Contrast checked: %d %s in %d %s, %d %s%s.',
+            count($checked),
+            count($checked) === 1 ? 'choice' : 'choices',
+            count($groups),
+            count($groups) === 1 ? 'option' : 'options',
+            1 + count($schemes),
+            count($schemes) === 0 ? 'scheme' : 'schemes',
+            $skipped === [] ? '' : sprintf(' (%d skipped)', count($skipped)),
+        ));
+
+        return $findings;
     }
 
     /**
