@@ -10,10 +10,13 @@ namespace wmd\designfield\services;
 use CraftCms\Cms\Entry\EntryTypes;
 use CraftCms\Cms\Field\Fields;
 use CraftCms\Cms\Field\Matrix;
+use Generator;
 use InvalidArgumentException;
+use Throwable;
 use wmd\designfield\fields\Design;
 use wmd\designfield\helpers\Contrast;
 use wmd\designfield\helpers\Registry;
+use wmd\designfield\helpers\StoredChoices;
 use wmd\designfield\models\Group;
 
 /**
@@ -44,6 +47,7 @@ class Health
         private readonly ElementProfiles $elementProfiles,
         private readonly Fields $fields,
         private readonly SettingsFile $settingsFile,
+        private readonly StoredValues $storedValues,
     ) {
     }
 
@@ -81,7 +85,40 @@ class Health
             $this->_missingImages($registry),
             $this->_typesWithoutProfile($registry),
             $this->_contrast($registry),
+            $this->_renames($registry),
         );
+    }
+
+    /**
+     * Stored choices that their option no longer offers, read from every element: an
+     * error each, since such a block renders the option's default and no save of it
+     * passes validation. Old keys that a rename still reads are a note. It reads every
+     * element, so only `design-field:check` asks, never a page load.
+     *
+     * @return list<array{level:string,message:string}>
+     *
+     * @author WMD
+     * @since 2.0.0
+     */
+    public function content(): array
+    {
+        try {
+            $this->groups->getRegistry();
+        } catch (InvalidArgumentException) {
+            // Without a configuration there is nothing to hold the stored choices against.
+            return [];
+        }
+
+        try {
+            $messages = StoredChoices::messages(StoredChoices::collect($this->_storedRows()));
+        } catch (Throwable $e) {
+            return [$this->_finding(self::ERROR, 'The stored choices could not be read, so the check cannot tell whether a block uses a choice that is gone: ' . $e->getMessage())];
+        }
+
+        return [
+            ...array_map(fn(string $message) => $this->_finding(self::ERROR, $message), $messages['gone']),
+            ...array_map(fn(string $message) => $this->_finding(self::INFO, $message), $messages['renamed']),
+        ];
     }
 
     /**
@@ -340,6 +377,81 @@ class Health
             count($schemes) === 0 ? 'scheme' : 'schemes',
             $skipped === [] ? '' : sprintf(' (%d skipped)', count($skipped)),
         ));
+
+        return $findings;
+    }
+
+    /**
+     * What each stored value holds, as {@see StoredChoices::collect()} reads it.
+     *
+     * @return Generator<int,array{id:int,block:string,draft:bool,labels:array<string,string>,invalid:array<string,string>,renamed:array<string,array{0:string,1:string}>}>
+     */
+    private function _storedRows(): Generator
+    {
+        foreach ($this->storedValues->each() as $stored) {
+            $value = $stored['value'];
+
+            yield [
+                'id' => (int)$stored['element']->id,
+                'block' => $stored['block'],
+                'draft' => $stored['element']->getIsDraft(),
+                'labels' => array_map(static fn(Group $group) => $group->label, $value->groups()),
+                'invalid' => $value->invalid(),
+                'renamed' => $value->renamed(),
+            ];
+        }
+    }
+
+    /**
+     * Renames that do nothing: an option that is not there, an old key that is still a
+     * choice (it reads as itself), a new key no definition of the option offers, or an
+     * entry of another shape.
+     *
+     * @param Registry $registry
+     * @return list<array{level:string,message:string}>
+     */
+    private function _renames(Registry $registry): array
+    {
+        $raw = $this->groups->config()['renames'] ?? [];
+
+        if (!is_array($raw)) {
+            return [$this->_finding(self::ERROR, 'Renames: “renames” is a map of option => [old choice => new choice].')];
+        }
+
+        $definitions = [];
+        foreach ([$registry->groups, ...array_values($registry->profiles)] as $groups) {
+            foreach ($groups as $handle => $group) {
+                $definitions[$handle][] = $group;
+            }
+        }
+
+        $clean = Registry::renames($raw);
+        $findings = [];
+
+        foreach ($raw as $handle => $pairs) {
+            $handle = (string)$handle;
+
+            if (!isset($definitions[$handle])) {
+                $findings[] = $this->_finding(self::ERROR, "Renames: “{$handle}” is not an option, so its renames do nothing.");
+                continue;
+            }
+
+            $label = $definitions[$handle][0]->label;
+
+            if (!is_array($pairs) || count($pairs) !== count($clean[$handle] ?? [])) {
+                $findings[] = $this->_finding(self::ERROR, "Renames: $label is a map of old choice => new choice, each a key; what is not is left out.");
+            }
+
+            foreach ($clean[$handle] ?? [] as $old => $new) {
+                $offers = static fn(string $key) => array_filter($definitions[$handle], static fn(Group $group) => isset($group->options[$key])) !== [];
+
+                if ($offers($old)) {
+                    $findings[] = $this->_finding(self::ERROR, "Renames: $label “{$old}” → “{$new}” does nothing, since “{$old}” is still a choice. Remove the choice, or the rename.");
+                } elseif (!$offers($new)) {
+                    $findings[] = $this->_finding(self::ERROR, "Renames: $label “{$old}” → “{$new}”: “{$new}” is not a choice of $label.");
+                }
+            }
+        }
 
         return $findings;
     }
