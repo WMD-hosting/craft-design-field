@@ -6,6 +6,7 @@ namespace wmd\designfield\tests\feature;
 use CraftCms\Cms\Cms;
 use CraftCms\Cms\Http\Middleware\RequireAdmin;
 use CraftCms\Cms\Http\Middleware\RequireAdminChanges;
+use CraftCms\Cms\License\LicenseInfoRefresh;
 use CraftCms\Cms\Plugin\Testing\PluginTestCase;
 use CraftCms\Cms\User\Models\User;
 use Illuminate\Http\Request;
@@ -58,6 +59,10 @@ final class LabelsIconsTest extends PluginTestCase
         $this->readConfig();
 
         $this->actingAs(User::query()->findOrFail(1));
+
+        // Craft 6.0.0-beta.4 queues a license refresh when the plugin is installed and sends it when the next request
+        // ends: a call to the Craft API whose session save drops the flash (validation errors) the test reads
+        $this->app->make(LicenseInfoRefresh::class)->cancel();
     }
 
     protected function tearDown(): void
