@@ -1,5 +1,10 @@
 # Release Notes for Design Field
 
+## 2.0.0-beta.17 - 2026-12-11
+
+### Fixed
+- `design-field:check` knows a profile chosen in a Design field's settings (README, "Concepts": a profile chosen in the field settings overrides the matching). A profile only a field's `profile` setting uses, such as one for a gallery field whose name matches no entry type, was reported as an error, "Profiles that match no entry type, Matrix entry type or plugin element type". A profile nothing uses is still reported.
+
 ## 2.0.0-beta.16 - 2026-12-09
 
 ### Added

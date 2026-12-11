@@ -493,7 +493,8 @@ class Health
     /**
      * Names a profile can have on this install: `*`, every entry type,
      * `{matrixField}:{type}` for the entry types of each Matrix field, and what
-     * plugins' own element types name (`designProfile()`).
+     * plugins' own element types name (`designProfile()`), and every profile a
+     * Design field's settings choose.
      *
      * @return array<string,true>
      */
@@ -508,6 +509,13 @@ class Health
         foreach ($this->fields->getFieldsByType(Matrix::class) as $field) {
             foreach ($field->getEntryTypes() as $type) {
                 $known["$field->handle:$type->handle"] = true;
+            }
+        }
+
+        // A profile chosen in a Design field's settings overrides the matching, so it is in use.
+        foreach ($this->fields->getFieldsByType(Design::class) as $field) {
+            if ($field instanceof Design && $field->profile !== '') {
+                $known[$field->profile] = true;
             }
         }
 
