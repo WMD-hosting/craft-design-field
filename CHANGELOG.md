@@ -1,5 +1,10 @@
 # Release Notes for Design Field
 
+## 2.0.0-beta.18 - 2026-12-14
+
+### Added
+- `'_loneLabel' => 'hidden'` in a profile leaves out the label of the one option its panel shows, where the field around the panel already names it (README, "View mode and option layout"). A gallery's layout picked in a section labelled "Layout" showed "Layout" again above the tiles. Screen readers still read the label as the control's name, and a panel that shows two options keeps both labels. Any value other than `hidden` or `shown` (the default) is an error.
+
 ## 2.0.0-beta.17 - 2026-12-11
 
 ### Fixed

@@ -213,6 +213,8 @@ Field settings:
 - **Option Layout**: **In sections** (the default), **Sections side by side** or **Inline**. Side by side, the section with the layout pictures takes the whole row and the other sections stand below it in two columns of about the same height, the first sections on the left and the rest on the right; in a narrow panel or on a phone, Craft stacks them in the same order. Options without a section join the columns as a group without a heading, so give every option a section (`sections`, or `section` on the option) where the panel should read as a form.
 - **Profile**: the element's own (its type), or one named profile for every element that has the field.
 
+A profile whose panel shows one option can leave out that option's label with `'_loneLabel' => 'hidden'`, for a field that already names the option around the panel, such as a gallery's layout in a section labelled "Layout". Screen readers still read the label as the name of the option's control. The label comes back as soon as the panel shows a second option; an option that waits for another choice (`showIf`) or that a `DefinePanelGroups` listener leaves out does not count. The default is `'shown'`.
+
 ### Presets
 
 A preset is a named set of choices shown as a button above a block's options. Clicking it sets its choices in the panel in one change; the editor can still change each one afterwards, and only the choices are saved.
