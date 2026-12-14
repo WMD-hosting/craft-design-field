@@ -42,6 +42,17 @@ class Registry
     public const VIEW_MODES = ['panel', 'summary', 'collapsed'];
 
     /**
+     * Profile key that leaves out the label of the one option a panel shows
+     * ({@see LONE_LABELS}), where the field around the panel already names it.
+     */
+    public const LONE_LABEL_KEY = '_loneLabel';
+
+    /**
+     * What `_loneLabel` takes: `hidden` (screen readers still read the label) or `shown`, the default.
+     */
+    public const LONE_LABELS = ['shown', 'hidden'];
+
+    /**
      * Group handles that would shadow DesignValue methods in Twig.
      */
     public const RESERVED_HANDLES = ['classes', 'keys', 'groups', 'invalid', 'renamed', 'toArray', 'has', 'get', self::SLIDER_KEY];
@@ -66,6 +77,7 @@ class Registry
      * @param array<string,array<string,array{label:string,icon:?string}>> $baseOptions Group handle => option key => label and icon before the settings page changed them
      * @param array<string,string> $profileViews Profile name => view mode (`panel`, `summary`, `collapsed`) that replaces the field's own
      * @param bool $standIn Stands in for a configuration that does not build ({@see standIn()})
+     * @param list<string> $loneLabelsHidden Profiles whose panel leaves out the label of its one option (`'_loneLabel' => 'hidden'`)
      *
      * @author WMD
      * @since 1.0.0
@@ -81,6 +93,7 @@ class Registry
         public readonly array $baseOptions = [],
         public readonly array $profileViews = [],
         public readonly bool $standIn = false,
+        public readonly array $loneLabelsHidden = [],
     ) {
     }
 
@@ -106,7 +119,8 @@ class Registry
      * A profile lists shared group handles; `'group' => 'key'` overrides a
      * shared group's default, and `'group' => [...]` defines a group local to
      * the profile (e.g. each block's own `variant` list). `'_view' => 'panel'`
-     * shows that profile's panel in another view mode than the field's.
+     * shows that profile's panel in another view mode than the field's, and
+     * `'_loneLabel' => 'hidden'` leaves out the label of the one option it shows.
      *
      * @param array<string,mixed> $config
      * @param callable(string):array<string,mixed> $loadTokens Reads a token file by name
@@ -130,6 +144,7 @@ class Registry
 
         $profiles = [];
         $profileViews = [];
+        $loneLabelsHidden = [];
 
         foreach ($config['profiles'] ?? [] as $name => $definition) {
             $profile = [];
@@ -139,6 +154,16 @@ class Registry
                     $profileViews[(string)$name] = in_array($value, self::VIEW_MODES, true)
                         ? $value
                         : throw new InvalidArgumentException("Design profile \"$name\" sets an unknown view \"$value\".");
+                    continue;
+                }
+
+                if ($key === self::LONE_LABEL_KEY) {
+                    if (!in_array($value, self::LONE_LABELS, true)) {
+                        throw new InvalidArgumentException("Design profile \"$name\" sets `_loneLabel` to " . Json::encode($value) . ': it takes "hidden" or "shown".');
+                    }
+                    if ($value === 'hidden') {
+                        $loneLabelsHidden[] = (string)$name;
+                    }
                     continue;
                 }
 
@@ -273,6 +298,7 @@ class Registry
             array_map(static fn(array $handles) => array_map('strval', array_keys($handles)), $styleUse),
             $baseOptions,
             $profileViews,
+            loneLabelsHidden: $loneLabelsHidden,
         );
     }
 
@@ -295,6 +321,28 @@ class Registry
         }
 
         return null;
+    }
+
+    /**
+     * Whether the panel leaves out the label of the one option it shows: the setting
+     * (`'_loneLabel' => 'hidden'`) of the profile whose options it shows, which is the
+     * first matching candidate, else `*` ({@see groupsFor()}).
+     *
+     * @param string|string[]|null $profile One profile name or a list of candidates
+     * @return bool
+     *
+     * @author WMD
+     * @since 2.0.0
+     */
+    public function hidesLoneLabel(string|array|null $profile): bool
+    {
+        foreach ((array)$profile as $candidate) {
+            if (isset($this->profiles[$candidate])) {
+                return in_array($candidate, $this->loneLabelsHidden, true);
+            }
+        }
+
+        return in_array(self::FALLBACK_PROFILE, $this->loneLabelsHidden, true);
     }
 
     /**

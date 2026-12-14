@@ -348,7 +348,7 @@ class Design extends Field implements InputSchemaFieldInterface, McpOutputFieldI
             ->clearable(false)
             ->presets($presets)
             ->reactive($presets !== [])
-            ->ui(OptionControls::panel($value, $mode, $isNew, $this->optionLayout, $groups, $hidden, $this->usageFor($groups, $element)))
+            ->ui(OptionControls::panel($value, $mode, $isNew, $this->optionLayout, $groups, $hidden, $this->usageFor($groups, $element), $registry->hidesLoneLabel($profiles)))
             ->value([]);
     }
 

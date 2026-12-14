@@ -322,4 +322,32 @@ final class RegistryTest extends TestCase
 
         Registry::fromConfig(['profiles' => ['campaign' => ['_view' => 'open']]], static fn() => []);
     }
+
+    public function testAProfileCanHideTheLabelOfItsOneOption(): void
+    {
+        $registry = Registry::fromConfig([
+            'groups' => ['tone' => ['options' => ['light' => 'l', 'dark' => 'd']]],
+            'profiles' => [
+                'gallery' => ['_loneLabel' => 'hidden', 'tone'],
+                'quote' => ['_loneLabel' => 'shown', 'tone'],
+                'blockCta' => ['tone'],
+                '*' => ['_loneLabel' => 'hidden', 'tone'],
+            ],
+        ], static fn() => []);
+
+        self::assertSame(['tone'], array_keys($registry->groupsFor('gallery')), 'the key names no option');
+        self::assertTrue($registry->hidesLoneLabel(['pageBuilder:gallery', 'gallery']));
+        self::assertFalse($registry->hidesLoneLabel('quote'));
+        self::assertFalse($registry->hidesLoneLabel('blockCta'));
+        self::assertTrue($registry->hidesLoneLabel('unknown'), 'an element no profile matches shows the * profile, and its setting');
+        self::assertFalse($this->registry()->hidesLoneLabel('unknown'));
+    }
+
+    public function testAnUnknownLoneLabelSettingIsRefused(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Design profile "gallery" sets `_loneLabel` to true');
+
+        Registry::fromConfig(['profiles' => ['gallery' => ['_loneLabel' => true]]], static fn() => []);
+    }
 }

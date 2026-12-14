@@ -69,14 +69,15 @@ class OptionControls
      * @param ?array<string,Group> $groups The options as this panel shows them (a site may trim them per element); null for the value's own
      * @param string[] $hidden Options left out of this panel; each stays in the form, hidden, so its value is kept
      * @param array<string,array<string,int>> $usage Pick counts per option, for "Most used" in long dropdowns
+     * @param bool $hideLoneLabel Leave out the label of the one option the panel shows (`'_loneLabel' => 'hidden'`)
      * @return Ui
      *
      * @author WMD
      * @since 2.0.0
      */
-    public static function panel(DesignValue $value, string $mode = Design::VIEW_PANEL, bool $open = false, string $layout = Design::LAYOUT_SECTIONS, ?array $groups = null, array $hidden = [], array $usage = []): Ui
+    public static function panel(DesignValue $value, string $mode = Design::VIEW_PANEL, bool $open = false, string $layout = Design::LAYOUT_SECTIONS, ?array $groups = null, array $hidden = [], array $usage = [], bool $hideLoneLabel = false): Ui
     {
-        $nodes = self::nodes(Translations::groups($groups ?? $value->groups()), $value->keys(), $layout, $hidden, $usage);
+        $nodes = self::nodes(Translations::groups($groups ?? $value->groups()), $value->keys(), $layout, $hidden, $usage, $hideLoneLabel);
 
         if ($mode !== Design::VIEW_SUMMARY && $mode !== Design::VIEW_COLLAPSED) {
             return Ui::make($nodes);
@@ -212,14 +213,21 @@ class OptionControls
      * @param string $layout One of the Design::LAYOUT_* constants
      * @param string[] $hidden Options left out of the panel (kept in the form, hidden)
      * @param array<string,array<string,int>> $usage Pick counts per option, for "Most used"
+     * @param bool $hideLoneLabel Leave out the label of the one option the panel shows
      * @return list<Node>
      *
      * @author WMD
      * @since 2.0.0
      */
-    public static function nodes(array $groups, array $keys, string $layout = Design::LAYOUT_SECTIONS, array $hidden = [], array $usage = []): array
+    public static function nodes(array $groups, array $keys, string $layout = Design::LAYOUT_SECTIONS, array $hidden = [], array $usage = [], bool $hideLoneLabel = false): array
     {
         $side = $layout === Design::LAYOUT_SIDE;
+
+        // Where the field around the panel names its one option (`_loneLabel`), the option's own
+        // label would say it again. An option that waits for another choice (showIf) or is left
+        // out of this panel is not shown, so it does not count.
+        $inSight = array_keys(array_filter($groups, static fn(Group $group, string|int $handle) => !in_array((string)$handle, $hidden, true) && $group->appliesTo($keys), ARRAY_FILTER_USE_BOTH));
+        $lone = $hideLoneLabel && count($inSight) === 1 ? (string)$inSight[0] : null;
         $nodes = [];
         /** @var list<array{node:GroupNode,weight:int}> $flow Sections waiting to be dealt into columns */
         $flow = [];
@@ -241,7 +249,7 @@ class OptionControls
 
         foreach (Sections::arrange($groups, $layout !== Design::LAYOUT_INLINE) as $index => $section) {
             $fields = array_map(
-                static fn(string $handle) => self::field($groups[$handle], $keys[$handle] ?? $groups[$handle]->default, $keys, in_array($handle, $hidden, true), $usage[$handle] ?? []),
+                static fn(string $handle) => self::field($groups[$handle], $keys[$handle] ?? $groups[$handle]->default, $keys, in_array($handle, $hidden, true), $usage[$handle] ?? [], $handle === $lone),
                 $section['groups'],
             );
 
@@ -283,14 +291,16 @@ class OptionControls
      * @param array<string,string> $keys Every option's current choice
      * @param bool $hidden Left out of this panel: still in the form, so its value is kept
      * @param array<string,int> $counts How many blocks picked each key, for "Most used"
+     * @param bool $labelHidden Hide the label from sight: screen readers still read it as the control's name
      * @return Field
      *
      * @author WMD
      * @since 2.0.0
      */
-    public static function field(Group $group, string $selected, array $keys, bool $hidden = false, array $counts = []): Field
+    public static function field(Group $group, string $selected, array $keys, bool $hidden = false, array $counts = [], bool $labelHidden = false): Field
     {
         return Field::make($group->label, self::control($group, $selected, $counts))
+            ->labelSrOnly($labelHidden)
             ->instructions($group->instructions !== '' ? $group->instructions : null)
             ->visible(!$hidden && $group->appliesTo($keys));
     }
