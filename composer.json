@@ -30,6 +30,7 @@
         "craftcms/cms": "^6.0.0-beta.2"
     },
     "require-dev": {
+        "laravel/framework": "<13.47.0",
         "orchestra/testbench": "^11.0",
         "phpunit/phpunit": "^12.0 || ^13.0"
     },
