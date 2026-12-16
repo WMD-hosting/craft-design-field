@@ -1,6 +1,6 @@
 # Release Notes for Design Field
 
-## Unreleased
+## 2.0.0-beta.20 - 2026-12-16
 
 ### Changed
 - Pick with preview: the element fills the slideout's height and stays in view while the choices scroll. A handle between the two drags the line between them (35 to 85% for the element, arrow keys too, double-click for two thirds); each browser keeps it for the next pick. Below 640px of width the screen keeps its own layout.
