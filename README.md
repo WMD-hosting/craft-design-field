@@ -215,6 +215,24 @@ Field settings:
 
 A profile whose panel shows one option can leave out that option's label with `'_loneLabel' => 'hidden'`, for a field that already names the option around the panel, such as a gallery's layout in a section labelled "Layout". Screen readers still read the label as the name of the option's control. The label comes back as soon as the panel shows a second option; an option that waits for another choice (`showIf`) or that a `DefinePanelGroups` listener leaves out does not count. The default is `'shown'`.
 
+### Pick with preview
+
+Tiles show what a choice looks like on a sample; an editor choosing a gallery's layout wants to see it with their own pictures. `'_preview' => [option handle => address]` in a profile adds **Pick with preview** above that option in the panel. It opens a slideout with the option's choices beside the element itself, drawn by your site at the address with the choice clicked. Each click loads the page again, the shown page staying until the next has loaded; **Choose** sets the option in the panel as any change, and the form saves it with the rest. Cancel or Esc leaves the panel as it was. Nothing is saved in the slideout.
+
+```php
+'profiles' => [
+    'newsGallery' => [
+        '_view' => 'panel',
+        '_preview' => ['variant' => '/_cp-preview/news-gallery?entry={element}&draft={draft}&layout={key}'],
+        'variant',
+    ],
+],
+```
+
+The address takes `{element}` (the canonical id), `{draft}` (the draft the form edits, a provisional one included; empty for none), `{site}` (the site id) and `{key}`, the choice clicked, which it must have. A path loads on the control panel's own host with the element's site in Craft's site token, as Live Preview does: a site on another host gets no control panel session. A full URL loads as it is. The page is your site's: draw the element as the request asks, with the choice for that request only, and let only control panel users in.
+
+The button shows on an element that is saved (a draft counts), for an option the panel shows. The slideout is for whoever may save the element, not only admins, and offers the choices the panel offers, after `DefinePanelGroups`.
+
 ### Presets
 
 A preset is a named set of choices shown as a button above a block's options. Clicking it sets its choices in the panel in one change; the editor can still change each one afterwards, and only the choices are saved.

@@ -8,3 +8,4 @@ registerComponent('design-field:rendered', () => import('./RenderedControl.vue')
 registerComponent('design-field:presets', () => import('./PresetsControl.vue'));
 registerComponent('design-field:preview', () => import('./PreviewControl.vue'));
 registerComponent('design-field:block-picker', () => import('./BlockPickerControl.vue'));
+registerComponent('design-field:pick-frame', () => import('./PickFrameControl.vue'));
