@@ -1,6 +1,6 @@
 # Release Notes for Design Field
 
-## Unreleased
+## 2.0.0-beta.19 - 2026-12-16
 
 ### Added
 - **Pick with preview**: `'_preview' => [option => address]` in a profile adds a button above that option which opens a slideout with the option's choices beside the element itself, drawn by the site in the choice clicked (README, "Pick with preview"). **Choose** sets the option in the panel; the form saves it as any other change, and nothing is saved in the slideout. For editors who may save the element, not only admins. An address without `{key}`, or a `_preview` that is no option => address map, is an error.
