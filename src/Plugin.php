@@ -25,6 +25,7 @@ use wmd\designfield\variables\DesignFieldVariable;
 use wmd\designfield\web\ConfigAlert;
 use wmd\designfield\web\controls\BlockPicker;
 use wmd\designfield\web\controls\Grid;
+use wmd\designfield\web\controls\PickFrame;
 use wmd\designfield\web\controls\PresetBlock;
 use wmd\designfield\web\controls\Rendered;
 use wmd\designfield\web\controls\Steps;
@@ -115,7 +116,7 @@ class Plugin extends BasePlugin
     public function boot(UiControlTypes $controlTypes): void
     {
         CraftVariable::macro('designField', fn() => app(DesignFieldVariable::class));
-        $controlTypes->register(Steps::class, Grid::class, Rendered::class, PresetBlock::class, BlockPicker::class);
+        $controlTypes->register(Steps::class, Grid::class, Rendered::class, PresetBlock::class, BlockPicker::class, PickFrame::class);
 
         // A configuration that does not build no longer stops a page, so the control
         // panel has to say it. Alerts load on every page: never let this one break them.

@@ -1,4 +1,15 @@
 {
+  "_DeviceFrame-Butbw_tb.css": {
+    "file": "assets/DeviceFrame-Butbw_tb.css",
+    "src": "_DeviceFrame-Butbw_tb.css"
+  },
+  "_DeviceFrame-DnB5exvG.js": {
+    "file": "assets/DeviceFrame-DnB5exvG.js",
+    "name": "DeviceFrame",
+    "css": [
+      "assets/DeviceFrame-Butbw_tb.css"
+    ]
+  },
   "__plugin-vue_export-helper-BDNMzG2s.js": {
     "file": "assets/_plugin-vue_export-helper-BDNMzG2s.js",
     "name": "_plugin-vue_export-helper"
@@ -30,21 +41,31 @@
       "assets/GridControl-CHhMeQLF.css"
     ]
   },
+  "resources/js/PickFrameControl.vue": {
+    "file": "assets/PickFrameControl-CNSBym0r.js",
+    "name": "PickFrameControl",
+    "src": "resources/js/PickFrameControl.vue",
+    "isDynamicEntry": true,
+    "imports": [
+      "_DeviceFrame-DnB5exvG.js"
+    ]
+  },
   "resources/js/PresetsControl.vue": {
-    "file": "assets/PresetsControl-j-atkvub.js",
+    "file": "assets/PresetsControl-Ah59LMcI.js",
     "name": "PresetsControl",
     "src": "resources/js/PresetsControl.vue",
     "isDynamicEntry": true,
     "css": [
-      "assets/PresetsControl-C3dcMT9C.css"
+      "assets/PresetsControl-C7w0KkH2.css"
     ]
   },
   "resources/js/PreviewControl.vue": {
-    "file": "assets/PreviewControl-9iD0E1x0.js",
+    "file": "assets/PreviewControl-BQ4H1yKA.js",
     "name": "PreviewControl",
     "src": "resources/js/PreviewControl.vue",
     "isDynamicEntry": true,
     "imports": [
+      "_DeviceFrame-DnB5exvG.js",
       "resources/js/PresetsControl.vue",
       "resources/js/cp.ts"
     ],
@@ -52,7 +73,7 @@
       "node_modules/modern-screenshot/dist/index.mjs"
     ],
     "css": [
-      "assets/PreviewControl-LnzfiZ1A.css"
+      "assets/PreviewControl-BHfB81yl.css"
     ]
   },
   "resources/js/RenderedControl.vue": {
@@ -80,7 +101,7 @@
     ]
   },
   "resources/js/cp.ts": {
-    "file": "assets/cp-Depnp1Rp.js",
+    "file": "assets/cp-Oy26ZNmx.js",
     "name": "cp",
     "src": "resources/js/cp.ts",
     "isEntry": true,
@@ -90,7 +111,8 @@
       "resources/js/RenderedControl.vue",
       "resources/js/PresetsControl.vue",
       "resources/js/PreviewControl.vue",
-      "resources/js/BlockPickerControl.vue"
+      "resources/js/BlockPickerControl.vue",
+      "resources/js/PickFrameControl.vue"
     ]
   }
 }

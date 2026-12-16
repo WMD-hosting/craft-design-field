@@ -1,5 +1,13 @@
 # Release Notes for Design Field
 
+## 2.0.0-beta.19 - 2026-12-16
+
+### Added
+- **Pick with preview**: `'_preview' => [option => address]` in a profile adds a button above that option which opens a slideout with the option's choices beside the element itself, drawn by the site in the choice clicked (README, "Pick with preview"). **Choose** sets the option in the panel; the form saves it as any other change, and nothing is saved in the slideout. For editors who may save the element, not only admins. An address without `{key}`, or a `_preview` that is no option => address map, is an error.
+
+### Changed
+- The settings page's Preview tab keeps the block in view while it loads the next change: the new page loads behind the shown one and takes its place once loaded, so a click no longer blanks the frame.
+
 ## 2.0.0-beta.18 - 2026-12-14
 
 ### Added

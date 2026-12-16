@@ -7,10 +7,13 @@
 
   A preset shows as pressed while every option it sets has its value, whether it was
   picked or the editor chose the same values one by one.
+
+  "Pick with preview" (an option whose profile has `_preview`) opens the pick screen in a
+  slideout with the choice held now; Choose there sets the option the way a preset does.
 -->
 <script setup>
 import {computed, getCurrentInstance, toRaw} from 'vue';
-import {t} from '@craftcms/cp';
+import {getCpUrl, openSlideout, t} from '@craftcms/cp';
 
 const props = defineProps({
     control: {type: Object, required: true},
@@ -33,6 +36,7 @@ const emit = defineEmits(['update:value', 'change']);
 const contentBlock = getCurrentInstance().appContext.components['craft:content-block'];
 
 const presets = computed(() => props.control.props?.presets ?? []);
+const picks = computed(() => props.control.props?.picks ?? []);
 const locked = computed(() => !props.editable || props.control.mode !== 'editable');
 
 // A switch holds true/false; every other option its key, which may arrive as a number.
@@ -42,7 +46,7 @@ const applied = computed(() => presets.value.map((preset) =>
     Object.entries(preset.values).every(([handle, value]) => same(props.value?.[handle], value)),
 ));
 
-function apply(preset) {
+function apply(values) {
     if (locked.value) {
         return;
     }
@@ -50,7 +54,26 @@ function apply(preset) {
     // A copy: the panel's own state is not ours to change in place.
     const map = structuredClone(toRaw(props.value ?? {}));
 
-    emit('update:value', {...map, ...preset.values}, 'discrete');
+    emit('update:value', {...map, ...values}, 'discrete');
+}
+
+function pick(entry, event) {
+    if (locked.value) {
+        return;
+    }
+
+    const current = props.value?.[entry.handle];
+    const params = {...entry.params, ...(current == null || current === '' ? {} : {value: String(current)})};
+
+    openSlideout(getCpUrl('design-field/pick', params), {
+        opener: event.currentTarget,
+        width: 'min(90rem, 92vw)',
+        onSaved: ({data}) => {
+            if (typeof data?.key === 'string') {
+                apply({[entry.handle]: data.key});
+            }
+        },
+    });
 }
 </script>
 
@@ -69,9 +92,22 @@ function apply(preset) {
         :aria-pressed="applied[index] ? 'true' : 'false'"
         :title="preset.summary"
         :disabled="locked"
-        @click="apply(preset)"
+        @click="apply(preset.values)"
       >
         {{ preset.label }}
+      </button>
+    </div>
+    <div v-if="picks.length" class="df-picks">
+      <button
+        v-for="entry in picks"
+        :key="entry.handle"
+        type="button"
+        class="df-presets__preset df-picks__pick"
+        aria-haspopup="dialog"
+        :disabled="locked"
+        @click="pick(entry, $event)"
+      >
+        {{ entry.label }}
       </button>
     </div>
     <component
@@ -96,6 +132,13 @@ function apply(preset) {
   gap: var(--c-spacing-xs, 4px) var(--c-spacing-sm, 8px);
   /* The panel's own frame below separates the row; a line of its own would double it. */
   margin-bottom: var(--c-spacing-md, 12px);
+}
+
+.df-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--c-spacing-xs, 4px) var(--c-spacing-sm, 8px);
+  margin-bottom: var(--c-spacing-sm, 8px);
 }
 
 .df-presets__label {

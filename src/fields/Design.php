@@ -39,6 +39,7 @@ use wmd\designfield\events\DefinePanelGroups;
 use wmd\designfield\fields\conditions\DesignVariantConditionRule;
 use wmd\designfield\helpers\OptionOrder;
 use wmd\designfield\helpers\Registry;
+use wmd\designfield\helpers\Translations;
 use wmd\designfield\http\SettingsScreen;
 use wmd\designfield\models\DesignValue;
 use wmd\designfield\models\Group;
@@ -340,16 +341,65 @@ class Design extends Field implements InputSchemaFieldInterface, McpOutputFieldI
         $isNew = $element === null || $element->id === null || $element->getIsUnpublishedDraft();
         $presets = OptionControls::presets($registry->presetsFor($profiles, $value->groups()), $value->groups());
         [$groups, $hidden] = $this->panelGroups($element, $value);
+        $picks = $this->picks($element, $registry->previewsFor($profiles), $groups, $hidden);
 
         // A preset sets several options at once; the panel then refreshes once, so options
         // that wait for another one (showIf) follow, as after a pick of a single option.
+        // A pick with a preview sets its option the same way.
         return PresetBlock::make($context->path)
             ->viewMode('grouped')
             ->clearable(false)
             ->presets($presets)
-            ->reactive($presets !== [])
+            ->picks($picks)
+            ->reactive($presets !== [] || $picks !== [])
             ->ui(OptionControls::panel($value, $mode, $isNew, $this->optionLayout, $groups, $hidden, $this->usageFor($groups, $element), $registry->hidesLoneLabel($profiles)))
             ->value([]);
+    }
+
+    /**
+     * The options of the panel an editor can pick with a preview: those the profile gives a
+     * preview page (`_preview`), shown in this panel, on an element that is saved (a draft
+     * counts), each with what the pick screen is asked with.
+     *
+     * @param ?ElementInterface $element
+     * @param array<string,string> $previews Option handle => preview address ({@see Registry::previewsFor()})
+     * @param array<string,Group> $groups The panel's options, after DefinePanelGroups
+     * @param list<string> $hidden Options left out of this panel
+     * @return list<array{handle:string,label:string,title:string,params:array<string,string|int>}>
+     *
+     * @author WMD
+     * @since 2.0.0
+     */
+    private function picks(?ElementInterface $element, array $previews, array $groups, array $hidden): array
+    {
+        $canonicalId = $element?->getCanonicalId();
+
+        if ($previews === [] || $canonicalId === null || $element->siteId === null || $this->handle === null) {
+            return [];
+        }
+
+        $picks = [];
+        $shown = array_diff_key(array_intersect_key($groups, $previews), array_flip($hidden));
+
+        foreach (Translations::groups($shown) as $handle => $group) {
+            $picks[] = [
+                'handle' => (string)$handle,
+                // One option to pick: the button stands over it, its name would only repeat.
+                'label' => count($shown) === 1
+                    ? Translations::own('Pick with preview')
+                    : Translations::own('Pick {option} with preview', ['option' => $group->label]),
+                'title' => $group->label,
+                'params' => array_filter([
+                    'element' => $canonicalId,
+                    'draft' => $element->draftId,
+                    'site' => $element->siteId,
+                    'field' => $this->handle,
+                    'option' => (string)$handle,
+                ], static fn($param) => $param !== null),
+            ];
+        }
+
+        return $picks;
     }
 
     /**

@@ -4,6 +4,7 @@ declare(strict_types=1);
 use CraftCms\Cms\Http\Middleware\RequireAdmin;
 use CraftCms\Cms\Http\Middleware\RequireAdminChanges;
 use Illuminate\Support\Facades\Route;
+use wmd\designfield\http\PickController;
 use wmd\designfield\http\PreviewController;
 use wmd\designfield\http\SettingsController;
 
@@ -29,4 +30,10 @@ Route::middleware(RequireAdmin::class)->prefix('design-field')->group(function()
         Route::post('labels', [SettingsController::class, 'labels']);
         Route::post('presets', [SettingsController::class, 'presets']);
     });
+});
+
+// "Pick with preview" on a Design panel: for whoever may save the element (PickController checks), not only admins.
+Route::prefix('design-field')->group(function(): void {
+    Route::get('pick', [PickController::class, 'screen']);
+    Route::post('pick', [PickController::class, 'choose']);
 });

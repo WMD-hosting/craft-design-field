@@ -9,5 +9,11 @@ return [
     'Most used' => 'Najčešće birano',
     'All choices' => 'Svi izbori',
     'Presets' => 'Predlošci',
+    // "Pick with preview": the button over an option with a preview page, and its slideout.
+    'Pick with preview' => 'Odaberi uz pregled',
+    'Pick {option} with preview' => 'Odaberi {option} uz pregled',
+    'Preview' => 'Pregled',
+    'Choose' => 'Odaberi',
+    'Pick one of the choices.' => 'Odaberi jednu od ponuđenih mogućnosti.',
     'Design Field: the Design options are not available until an administrator fixes the plugin’s configuration.' => 'Design Field: opcije dizajna nisu dostupne dok administrator ne ispravi konfiguraciju dodatka.',
 ];

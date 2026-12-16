@@ -53,6 +53,12 @@ class Registry
     public const LONE_LABELS = ['shown', 'hidden'];
 
     /**
+     * Profile key that gives options of the profile a pick with a preview ({@see previewsFor()}):
+     * option handle => the address of a page that shows the element with one key of that option.
+     */
+    public const PREVIEW_KEY = '_preview';
+
+    /**
      * Group handles that would shadow DesignValue methods in Twig.
      */
     public const RESERVED_HANDLES = ['classes', 'keys', 'groups', 'invalid', 'renamed', 'toArray', 'has', 'get', self::SLIDER_KEY];
@@ -78,6 +84,7 @@ class Registry
      * @param array<string,string> $profileViews Profile name => view mode (`panel`, `summary`, `collapsed`) that replaces the field's own
      * @param bool $standIn Stands in for a configuration that does not build ({@see standIn()})
      * @param list<string> $loneLabelsHidden Profiles whose panel leaves out the label of its one option (`'_loneLabel' => 'hidden'`)
+     * @param array<string,array<string,string>> $previews Profile name => option handle => preview address (`_preview`)
      *
      * @author WMD
      * @since 1.0.0
@@ -94,6 +101,7 @@ class Registry
         public readonly array $profileViews = [],
         public readonly bool $standIn = false,
         public readonly array $loneLabelsHidden = [],
+        public readonly array $previews = [],
     ) {
     }
 
@@ -145,6 +153,7 @@ class Registry
         $profiles = [];
         $profileViews = [];
         $loneLabelsHidden = [];
+        $previews = [];
 
         foreach ($config['profiles'] ?? [] as $name => $definition) {
             $profile = [];
@@ -164,6 +173,11 @@ class Registry
                     if ($value === 'hidden') {
                         $loneLabelsHidden[] = (string)$name;
                     }
+                    continue;
+                }
+
+                if ($key === self::PREVIEW_KEY) {
+                    $previews[(string)$name] = self::_previews((string)$name, $value);
                     continue;
                 }
 
@@ -299,6 +313,7 @@ class Registry
             $baseOptions,
             $profileViews,
             loneLabelsHidden: $loneLabelsHidden,
+            previews: $previews,
         );
     }
 
@@ -343,6 +358,30 @@ class Registry
         }
 
         return in_array(self::FALLBACK_PROFILE, $this->loneLabelsHidden, true);
+    }
+
+    /**
+     * The options of a panel an editor can pick with a preview (`'_preview' => [handle => address]`
+     * on the profile whose options it shows, the first matching candidate, else `*`): option
+     * handle => the address of a page that shows the element with one key of that option. The
+     * address takes `{element}` (the element's id), `{draft}` (its draft's id, or nothing),
+     * `{site}` (its site's id) and `{key}` (the key to show), each URL-encoded.
+     *
+     * @param string|string[]|null $profile One profile name or a list of candidates
+     * @return array<string,string>
+     *
+     * @author WMD
+     * @since 2.0.0
+     */
+    public function previewsFor(string|array|null $profile): array
+    {
+        foreach ((array)$profile as $candidate) {
+            if (isset($this->profiles[$candidate])) {
+                return array_intersect_key($this->previews[$candidate] ?? [], $this->profiles[$candidate]);
+            }
+        }
+
+        return array_intersect_key($this->previews[self::FALLBACK_PROFILE] ?? [], $this->profiles[self::FALLBACK_PROFILE] ?? []);
     }
 
     /**
@@ -704,6 +743,35 @@ class Registry
         }
 
         return $clean;
+    }
+
+    /**
+     * A profile's `_preview`: option handle => the address of its preview page, a site path or
+     * a full URL with `{key}` in it.
+     *
+     * @param string $profile
+     * @param mixed $value
+     * @return array<string,string>
+     * @throws InvalidArgumentException
+     *
+     * @author WMD
+     * @since 2.0.0
+     */
+    private static function _previews(string $profile, mixed $value): array
+    {
+        if (!is_array($value)) {
+            throw new InvalidArgumentException("Design profile \"$profile\" sets `_preview` to " . Json::encode($value) . ': it takes option handle => address.');
+        }
+
+        $previews = [];
+        foreach ($value as $handle => $address) {
+            if (!is_string($handle) || !is_string($address) || !str_contains($address, '{key}')) {
+                throw new InvalidArgumentException("Design profile \"$profile\" sets `_preview` for " . Json::encode($handle) . ' to ' . Json::encode($address) . ': each takes an address with {key} in it.');
+            }
+            $previews[$handle] = $address;
+        }
+
+        return $previews;
     }
 
     /**

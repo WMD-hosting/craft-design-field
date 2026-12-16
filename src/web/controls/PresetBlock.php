@@ -23,7 +23,11 @@ use Override;
  * the options could not: the panel's values can be read from outside an option
  * (`UiValues`), not written.
  *
- * Without presets it is core's Content Block as it was. Screens that are not drawn
+ * Options with a preview page (`_preview` on the profile) get a button there too: "Pick with
+ * preview" opens a slideout with the element itself shown in each choice ({@see \wmd\designfield\http\PickController}),
+ * and the choice made there is set as a preset's is, in one change.
+ *
+ * Without presets or picks it is core's Content Block as it was. Screens that are not drawn
  * with Vue get core's markup, without the row.
  *
  * @author WMD
@@ -55,6 +59,11 @@ class PresetBlock extends ContentBlock
     private ?Ui $options = null;
 
     private bool $still = false;
+
+    /**
+     * @var list<array{handle:string,label:string,title:string,params:array<string,string|int>}>
+     */
+    private array $picks = [];
 
     // Public Methods
     // =========================================================================
@@ -161,12 +170,30 @@ class PresetBlock extends ContentBlock
         return $this->still ? array_map(static fn(array $ui): array => ['refreshable' => false] + $ui, $uis) : $uis;
     }
 
+    /**
+     * The options an editor can pick with a preview, in the order they show: each with the
+     * button's text, the slideout's title and what the pick screen is asked with (the element,
+     * its draft and site, the field and the option).
+     *
+     * @param list<array{handle:string,label:string,title:string,params:array<string,string|int>}> $picks
+     * @return static
+     *
+     * @author WMD
+     * @since 2.0.0
+     */
+    public function picks(array $picks): static
+    {
+        $this->picks = $picks;
+
+        return $this;
+    }
+
     #[Override]
     public function component(): string
     {
         return match (true) {
             $this->frame !== null => 'design-field:preview',
-            $this->presets !== [] => 'design-field:presets',
+            $this->presets !== [] || $this->picks !== [] => 'design-field:presets',
             default => parent::component(),
         };
     }
@@ -178,6 +205,11 @@ class PresetBlock extends ContentBlock
 
         if ($this->presets !== []) {
             $props['presets'] = $this->presets;
+        }
+
+        if ($this->picks !== [] && $this->frame === null) {
+            $props['presets'] ??= [];
+            $props['picks'] = $this->picks;
         }
 
         if ($this->frame !== null) {
