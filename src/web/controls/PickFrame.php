@@ -32,6 +32,8 @@ class PickFrame extends Control
 
     private string $title = '';
 
+    private string $resize = '';
+
     // Public Methods
     // =========================================================================
 
@@ -57,6 +59,22 @@ class PickFrame extends Control
         return $this;
     }
 
+    /**
+     * The name and tooltip of the handle that drags the line between the frame and the choices.
+     *
+     * @param string $label
+     * @return static
+     *
+     * @author WMD
+     * @since 2.0.0
+     */
+    public function resize(string $label): static
+    {
+        $this->resize = $label;
+
+        return $this;
+    }
+
     #[Override]
     public function component(): string
     {
@@ -66,7 +84,7 @@ class PickFrame extends Control
     #[Override]
     public function props(mixed $value = null): array
     {
-        return ['url' => $this->url, 'option' => $this->option, 'title' => $this->title];
+        return ['url' => $this->url, 'option' => $this->option, 'title' => $this->title, 'resize' => $this->resize];
     }
 
     #[Override]

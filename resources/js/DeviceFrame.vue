@@ -2,8 +2,12 @@
   A page in a frame as wide as a real desktop, tablet or phone, scaled down to fit (never
   up), with buttons for the width above it: the settings page's Preview tab and the pick
   screen's preview share it. A new address loads in a second, hidden frame and takes the
-  shown one's place once it has loaded, so a click never blanks the page; while it loads the
-  shown one dims. The slot `bar` adds to the row of buttons.
+  shown one's place as soon as its page is there (parsed, its start-up scripts run and its
+  stylesheets in; its pictures may still be coming), so a click never blanks the page; while
+  it loads the shown one dims. A page from another origin can't be read, and takes the place
+  once it has loaded. `fill` gives the whole component a height in pixels, the frame showing
+  as much of the page as fits; without it the frame is as tall as the device. The slot `bar`
+  adds to the row of buttons.
 -->
 <script setup>
 import {computed, onBeforeUnmount, onMounted, ref, watch} from 'vue';
@@ -12,6 +16,7 @@ import {t} from '@craftcms/cp';
 const props = defineProps({
     src: {type: String, default: ''},
     title: {type: String, required: true},
+    fill: {type: Number, default: 0},
 });
 
 const sizes = [
@@ -21,9 +26,17 @@ const sizes = [
 ];
 const size = ref(sizes[0]);
 const viewport = ref(null);
+const bar = ref(null);
 const available = ref(0);
+const barHeight = ref(0);
 // Never scaled up: a wide screen shows a phone at its real size.
 const scale = computed(() => (available.value > 0 ? Math.min(1, available.value / size.value.width) : 1));
+// The viewport's height on the screen: what `fill` leaves under the bar (its 8px margin too), or the device's own.
+const shownHeight = computed(() => (props.fill > 0
+    ? Math.max(240, props.fill - barHeight.value - 8)
+    : Math.round(size.value.height * scale.value)));
+// The frame's own height, in the page's pixels.
+const frameHeight = computed(() => (props.fill > 0 ? Math.round(shownHeight.value / scale.value) : size.value.height));
 
 // The frames on the page: the one shown, and the newest while it loads.
 let next = 0;
@@ -40,30 +53,90 @@ watch(() => props.src, (src) => {
 }, {immediate: true});
 
 function loaded(id) {
+    stopWatching(id);
     // An older address that loads after a newer one was asked for stays out of sight.
     const newest = frames.value[frames.value.length - 1];
-    if (newest?.id !== id) {
+    if (newest?.id !== id || newest.ready) {
         return;
     }
     frames.value = [{...newest, ready: true}];
 }
 
-let observer = null;
+// Each loading frame is looked at every 100 ms until its new page is there, and shows then, without waiting for its
+// pictures (a site that makes image sizes on request sends them seconds later).
+const watching = new Map();
+
+function follow(id, element) {
+    if (!element || watching.has(id) || frames.value.find((frame) => frame.id === id)?.ready) {
+        return;
+    }
+    watching.set(id, setInterval(() => {
+        // A newer click took its place.
+        if (!frames.value.some((frame) => frame.id === id)) {
+            stopWatching(id);
+            return;
+        }
+        let there = false;
+        try {
+            there = parsed(element);
+        } catch {
+            // A page from another origin: its load event decides.
+            stopWatching(id);
+            return;
+        }
+        if (there) {
+            loaded(id);
+        }
+    }, 100));
+}
+
+// Whether a frame's new page can show: parsed, its start-up scripts run (DOMContentLoaded handled) and its stylesheets
+// in, so it shows as it will look. Throws for a page from another origin.
+function parsed(element) {
+    const view = element.contentWindow;
+    if (!view || view.location.href === 'about:blank') {
+        return false;
+    }
+    const page = view.document;
+    const timing = view.performance?.getEntriesByType?.('navigation')?.[0];
+
+    return page.readyState !== 'loading'
+        && (timing ? timing.domContentLoadedEventEnd > 0 : page.readyState === 'complete')
+        && [...page.querySelectorAll('link[rel~="stylesheet"]')].every((link) => link.sheet !== null || link.disabled);
+}
+
+function stopWatching(id) {
+    clearInterval(watching.get(id));
+    watching.delete(id);
+}
+
+const observers = [];
 onMounted(() => {
     if (viewport.value) {
-        observer = new ResizeObserver(([entry]) => {
+        const observer = new ResizeObserver(([entry]) => {
             available.value = entry.contentRect.width;
         });
         observer.observe(viewport.value);
+        observers.push(observer);
+    }
+    if (bar.value) {
+        const observer = new ResizeObserver(() => {
+            barHeight.value = bar.value?.offsetHeight ?? 0;
+        });
+        observer.observe(bar.value);
+        observers.push(observer);
     }
 });
 
-onBeforeUnmount(() => observer?.disconnect());
+onBeforeUnmount(() => {
+    observers.forEach((observer) => observer.disconnect());
+    [...watching.keys()].forEach(stopWatching);
+});
 </script>
 
 <template>
   <div class="df-device">
-    <div class="df-preview__bar">
+    <div ref="bar" class="df-preview__bar">
       <div class="df-preview__sizes" role="group" :aria-label="t('Preview width')">
         <button
           v-for="option in sizes"
@@ -86,7 +159,7 @@ onBeforeUnmount(() => observer?.disconnect());
       class="df-preview__viewport"
       :data-loading="loading ? 'true' : 'false'"
       :aria-busy="loading ? 'true' : 'false'"
-      :style="{height: `${Math.round(size.height * scale)}px`}"
+      :style="{height: `${shownHeight}px`}"
     >
       <iframe
         v-for="frame in frames"
@@ -97,7 +170,8 @@ onBeforeUnmount(() => observer?.disconnect());
         :src="frame.src"
         :tabindex="frame.ready || frames.length === 1 ? undefined : -1"
         :aria-hidden="frame.ready || frames.length === 1 ? undefined : 'true'"
-        :style="{width: `${size.width}px`, height: `${size.height}px`, transform: `scale(${scale})`}"
+        :style="{width: `${size.width}px`, height: `${frameHeight}px`, transform: `scale(${scale})`}"
+        :ref="(element) => follow(frame.id, element)"
         @load="loaded(frame.id)"
       />
     </div>

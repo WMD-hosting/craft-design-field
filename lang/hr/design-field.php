@@ -15,5 +15,6 @@ return [
     'Preview' => 'Pregled',
     'Choose' => 'Odaberi',
     'Pick one of the choices.' => 'Odaberi jednu od ponuđenih mogućnosti.',
+    'Drag to make the preview wider or narrower' => 'Povuci da pregled bude širi ili uži',
     'Design Field: the Design options are not available until an administrator fixes the plugin’s configuration.' => 'Design Field: opcije dizajna nisu dostupne dok administrator ne ispravi konfiguraciju dodatka.',
 ];
