@@ -137,6 +137,8 @@ final class PickWithPreviewTest extends PluginTestCase
         self::assertMatchesRegularExpression('#"url":"/preview/gallery\\?entry=' . $entry->id . '&draft=&layout=\\{key\\}&siteToken=[^"]+"#', $json);
         self::assertStringContainsString('"variant":"masonry"', $json, 'the choice the element holds is picked');
         self::assertStringContainsString('"submitButtonLabel":"Choose"', $json);
+        // The handle between the frame and the choices is named for screen readers.
+        self::assertStringContainsString('"resize":"Drag to make the preview wider or narrower"', $json);
     }
 
     public function testChooseAnswersWithAChoiceTheOptionOffers(): void

@@ -233,6 +233,8 @@ The address takes `{element}` (the canonical id), `{draft}` (the draft the form 
 
 The button shows on an element that is saved (a draft counts), for an option the panel shows. The slideout is for whoever may save the element, not only admins, and offers the choices the panel offers, after `DefinePanelGroups`.
 
+The element fills the slideout's height and stays in view while the choices scroll. The editor drags the handle between them to make it wider or narrower; the browser keeps that for the next pick. A new page shows as soon as it is parsed and styled, before its pictures are in: a page that makes image sizes on request (Craft's `generateTransformsBeforePageLoad` off for that request, since nothing caches it) shows a choice no one has tried at once.
+
 ### Presets
 
 A preset is a named set of choices shown as a button above a block's options. Clicking it sets its choices in the panel in one change; the editor can still change each one afterwards, and only the choices are saved.

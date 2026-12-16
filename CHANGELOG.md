@@ -1,5 +1,11 @@
 # Release Notes for Design Field
 
+## 2.0.0-beta.20 - 2026-12-16
+
+### Changed
+- Pick with preview: the element fills the slideout's height and stays in view while the choices scroll. A handle between the two drags the line between them (35 to 85% for the element, arrow keys too, double-click for two thirds); each browser keeps it for the next pick. Below 640px of width the screen keeps its own layout.
+- The element in the pick screen and on the settings page's Preview tab shows as soon as the new page is parsed, its scripts run and its stylesheets in, not when its last picture has loaded. A page from another origin still shows once loaded.
+
 ## 2.0.0-beta.19 - 2026-12-16
 
 ### Added

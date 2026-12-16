@@ -89,7 +89,7 @@ class PickController
 
         $ui = Ui::make([
             GroupNode::make('design-pick', [
-                Field::make(Translations::own('Preview'), PickFrame::make(self::FRAME)->frame($this->frameUrl($address, $element), $group->handle, Translations::own('Preview')))
+                Field::make(Translations::own('Preview'), PickFrame::make(self::FRAME)->frame($this->frameUrl($address, $element), $group->handle, Translations::own('Preview'))->resize(Translations::own('Drag to make the preview wider or narrower')))
                     ->labelSrOnly()
                     ->width(FieldWidth::TwoThirds),
                 $choices,
