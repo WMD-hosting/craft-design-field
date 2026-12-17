@@ -90,7 +90,7 @@ final class OwnerVariantConditionTest extends PluginTestCase
         self::assertInstanceOf(OwnerVariantConditionRule::class, $rules[0]);
         self::assertSame(self::ICON_BOX_UID, $rules[0]->ownerType);
         self::assertSame('ni', $rules[0]->operator);
-        self::assertSame(['inline'], $rules[0]->getValues());
+        self::assertSame(['_default', 'inline'], $rules[0]->getValues());
         self::assertSame('Owner: Icon box → Variant', $rules[0]->getLabel());
     }
 
@@ -99,8 +99,9 @@ final class OwnerVariantConditionTest extends PluginTestCase
         self::assertSame(['heading', 'meta'], $this->shown($this->itemOf('blockIconBox', ['variant' => 'list'])));
         self::assertSame(['heading'], $this->shown($this->itemOf('blockIconBox', ['variant' => 'inline'])));
 
-        // A box that never picked a layout is on the default one.
-        self::assertSame(['heading', 'meta'], $this->shown($this->itemOf('blockIconBox', [])));
+        // A box that never picked a layout is on the default one, which does not print Meta.
+        self::assertSame(['heading'], $this->shown($this->itemOf('blockIconBox', [])));
+        self::assertSame(['heading'], $this->shown($this->itemOf('blockIconBox', ['variant' => '_default'])));
 
         // A layout the condition does not name shows the field: a site's own, or one added later.
         self::assertSame(['heading', 'meta'], $this->shown($this->itemOf('blockIconBox', ['variant' => 'site_cards'])));
@@ -207,6 +208,20 @@ final class OwnerVariantConditionTest extends PluginTestCase
         self::assertInstanceOf(OwnerVariantConditionRule::class, $rules[0] ?? null);
     }
 
+    public function testAFailingOwnerMapKeepsStoredRulesLoading(): void
+    {
+        $this->app->instance(OwnerTypes::class, new class() extends OwnerTypes {
+            public function ruleTypesFor(\CraftCms\Cms\Element\Conditions\Contracts\ElementConditionInterface $condition): array
+            {
+                throw new \RuntimeException('The owner map failed.');
+            }
+        });
+
+        $rules = $this->meta()->getElementCondition()?->getConditionRules()->getRules();
+        self::assertInstanceOf(OwnerVariantConditionRule::class, $rules[0] ?? null);
+        self::assertSame(['heading'], $this->shown($this->itemOf('blockIconBox', ['variant' => 'inline'])));
+    }
+
     public function testTheConditionOffersOneRulePerOwnerWithADesignField(): void
     {
         $offered = $this->offeredRules($this->meta()->getElementCondition());
@@ -245,7 +260,7 @@ final class OwnerVariantConditionTest extends PluginTestCase
             'class' => OwnerVariantConditionRule::class,
             'operator' => 'ni',
             'ownerType' => self::ICON_BOX_UID,
-            'values' => ['inline'],
+            'values' => ['_default', 'inline'],
         ], $rule);
     }
 
@@ -437,7 +452,7 @@ final class OwnerVariantConditionTest extends PluginTestCase
             'ownerType' => self::ICON_BOX_UID,
             'operator' => 'ni',
             'uid' => 'b0b6c8d2-5f3e-4a8e-9c1d-2e7f4a6b8c90',
-            'values' => ['inline'],
+            'values' => ['_default', 'inline'],
         ]));
         self::assertTrue(EntryTypes::saveEntryType($item), implode(' ', $item->errors()->all()));
 

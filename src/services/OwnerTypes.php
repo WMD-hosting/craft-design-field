@@ -39,6 +39,11 @@ class OwnerTypes
      */
     private array $all = [];
 
+    /**
+     * @var array<string,bool> Entry type UID => whether its stored config holds an owner rule
+     */
+    private array $stored = [];
+
     // Public Methods
     // =========================================================================
 
@@ -65,8 +70,15 @@ class OwnerTypes
 
         foreach ($condition->getFieldLayouts() as $layout) {
             $type = $this->typeOf($layout);
-            array_push($owners, ...($type !== null ? $this->ownersOf($type->uid) : $this->allOwners()));
-            $storesRule = $storesRule || ($type !== null && self::storesRule(app(ProjectConfig::class)->get("entryTypes.$type->uid")));
+
+            if ($type === null) {
+                array_push($owners, ...$this->allOwners());
+                continue;
+            }
+
+            $found = $this->ownersOf($type->uid);
+            array_push($owners, ...$found);
+            $storesRule = $storesRule || ($found === [] && $this->storesRule($type->uid));
         }
 
         $types = array_map(
@@ -112,10 +124,16 @@ class OwnerTypes
     // =========================================================================
 
     /**
-     * Whether a stored entry type config holds an "Owner → Variant" rule anywhere. Read from
-     * the config, not the layout: loading the layout's conditions would check the rule again.
+     * Whether an entry type's stored config holds an "Owner → Variant" rule anywhere. Read
+     * from the config, not the layout: loading the layout's conditions would check the rule
+     * again.
      */
-    private static function storesRule(mixed $config): bool
+    private function storesRule(string $typeUid): bool
+    {
+        return $this->stored[$typeUid] ??= self::holdsRule(app(ProjectConfig::class)->get("entryTypes.$typeUid"));
+    }
+
+    private static function holdsRule(mixed $config): bool
     {
         if (!is_array($config)) {
             return false;
@@ -125,7 +143,7 @@ class OwnerTypes
             return true;
         }
 
-        return array_any($config, static fn($value) => self::storesRule($value));
+        return array_any($config, static fn($value) => self::holdsRule($value));
     }
 
     private function build(): void
