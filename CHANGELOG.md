@@ -1,5 +1,10 @@
 # Release Notes for Design Field
 
+## Unreleased
+
+### Added
+- **Owner: {block} → Variant**, a condition rule for the fields of a block's items (README, "Items of a block"): an item's field shows only for the layouts of the block it sits in that print it. Offered in an item type's field layout once per entry type with a Design field whose nested entries field holds the item type, and tests only items of such an owner: under another block, with no owner, or on a layout the rule does not name, the field shows. Stored as `wmd\designfield\fields\conditions\OwnerVariantConditionRule` with `ownerType`, `operator` and `values`.
+
 ## 2.0.0-beta.20 - 2026-12-16
 
 ### Changed

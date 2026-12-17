@@ -7,7 +7,9 @@
 
 namespace wmd\designfield;
 
+use CraftCms\Cms\Condition\Events\ConditionRulesResolving;
 use CraftCms\Cms\Cp\Events\CpAlertsResolving;
+use CraftCms\Cms\Entry\Conditions\EntryCondition;
 use CraftCms\Cms\Plugin\Plugin as BasePlugin;
 use CraftCms\Cms\Twig\Variables\CraftVariable;
 use CraftCms\Cms\Ui\UiControlTypes;
@@ -19,8 +21,10 @@ use wmd\designfield\console\CheckCommand;
 use wmd\designfield\console\RenameCommand;
 use wmd\designfield\console\SchemaCommand;
 use wmd\designfield\console\UsageCommand;
+use wmd\designfield\fields\conditions\OwnerVariantConditionRule;
 use wmd\designfield\fields\Design;
 use wmd\designfield\services\Groups;
+use wmd\designfield\services\OwnerTypes;
 use wmd\designfield\variables\DesignFieldVariable;
 use wmd\designfield\web\ConfigAlert;
 use wmd\designfield\web\controls\BlockPicker;
@@ -99,6 +103,7 @@ class Plugin extends BasePlugin
         // Scoped: a long-running worker reads the configuration again for each request or
         // job, so a look saved on the settings page shows without a restart.
         $this->app->scoped(Groups::class);
+        $this->app->scoped(OwnerTypes::class);
     }
 
     #[Override]
@@ -117,6 +122,23 @@ class Plugin extends BasePlugin
     {
         CraftVariable::macro('designField', fn() => app(DesignFieldVariable::class));
         $controlTypes->register(Steps::class, Grid::class, Rendered::class, PresetBlock::class, BlockPicker::class, PickFrame::class);
+
+        // "Owner → Variant" for the entry types a block with a Design field holds. Craft
+        // refuses a stored rule its condition does not offer, so this has to list it
+        // wherever one is stored; it must never break a condition either.
+        Event::listen(ConditionRulesResolving::class, static function(ConditionRulesResolving $event): void {
+            if (!$event->condition instanceof EntryCondition || $event->condition->forQuery) {
+                return;
+            }
+
+            try {
+                array_push($event->conditionRules, ...app(OwnerTypes::class)->ruleTypesFor($event->condition));
+            } catch (Throwable $e) {
+                report($e);
+                // Stored rules are checked by class: keep them loading.
+                $event->conditionRules[] = OwnerVariantConditionRule::class;
+            }
+        });
 
         // A configuration that does not build no longer stops a page, so the control
         // panel has to say it. Alerts load on every page: never let this one break them.

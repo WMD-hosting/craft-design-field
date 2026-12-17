@@ -338,6 +338,18 @@ In the entry type's field layout, open a field's settings and add the rule under
 
 A database that applied such a project config before the plugin had the rule dropped the conditions from its stored layouts (the YAML keeps them). Run `php artisan craft:project-config:apply --force` once after updating.
 
+### Items of a block
+
+A block's items (the cards of an icon box, a Matrix field's nested entries) have no Design field: the layout is picked on the block. Their fields often belong to some of the block's layouts too: an icon box laid out as an inline strip prints a card's heading, icon and links, and not its body or meta. The rule for that is **Owner: {block} → Variant**, offered in the item type's field layout once per entry type that has a Design field and a field of nested entries that holds the item type.
+
+Write it as *is not one of* and the layouts that do not print the field. It tests only items whose owner is of the type it names, so the same field shows as before under any other block, under a block without a Design field, for an item that has no owner yet, and for a layout the list does not name: a site's own layout, or one added later, keeps every field until someone decides otherwise.
+
+- A block that never picked a layout is on the default one (`_default`).
+- The item's form follows its block as stored: an item opened from the block's editor gets the draft that editor saves before the item opens, and a change of the block's layout reaches the item when the item's form refreshes or opens again, not while it stays open.
+- A hidden field keeps its value. Craft takes only the fields a form shows, so a value posted for a hidden one is not stored.
+- The stored rule is `wmd\designfield\fields\conditions\OwnerVariantConditionRule` with `ownerType` (the owner entry type's UID), `operator` and `values`.
+- Craft refuses a stored rule its condition does not offer. An item type no block with a Design field holds any more keeps its rule loading (it then passes for every item) until someone removes it.
+
 ## Template check
 
 Options and the templates that render them, checked against each other: options a block offers that no template reads (editors change them and nothing happens), template reads of options a block does not offer (always the default), layout options without a template file, and template files no layout option reaches. It also runs the configuration check, the [contrast check](#contrast-check) and the check of [stored choices](#removing-or-renaming-a-choice), so one command in your deploy stops all of them.
