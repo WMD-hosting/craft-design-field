@@ -88,7 +88,8 @@
                     "PKSA-2q4c-9zvx-5j83": {"reason": "webonyx/graphql-php 15.33.1; craftcms/cms 6.0.0-beta.4 pins webonyx/graphql-php ~15.33.1. Not blocked, still audited; remove once craftcms/cms allows a fixed webonyx/graphql-php", "on-audit": false},
                     "PKSA-c7n7-yf71-ccz8": {"reason": "webonyx/graphql-php 15.33.1; craftcms/cms 6.0.0-beta.4 pins webonyx/graphql-php ~15.33.1. Not blocked, still audited; remove once craftcms/cms allows a fixed webonyx/graphql-php", "on-audit": false},
                     "PKSA-gnzr-v4vv-v569": {"reason": "webonyx/graphql-php 15.33.1; craftcms/cms 6.0.0-beta.4 pins webonyx/graphql-php ~15.33.1. Not blocked, still audited; remove once craftcms/cms allows a fixed webonyx/graphql-php", "on-audit": false},
-                    "PKSA-6wtv-jfvh-h8vh": {"reason": "webonyx/graphql-php 15.33.1; craftcms/cms 6.0.0-beta.4 pins webonyx/graphql-php ~15.33.1. Not blocked, still audited; remove once craftcms/cms allows a fixed webonyx/graphql-php", "on-audit": false}
+                    "PKSA-6wtv-jfvh-h8vh": {"reason": "webonyx/graphql-php 15.33.1; craftcms/cms 6.0.0-beta.4 pins webonyx/graphql-php ~15.33.1. Not blocked, still audited; remove once craftcms/cms allows a fixed webonyx/graphql-php", "on-audit": false},
+                    "PKSA-y19g-qzpp-y38g": {"reason": "webonyx/graphql-php 15.33.1; craftcms/cms 6.0.0-beta.4 pins webonyx/graphql-php ~15.33.1. Not blocked, still audited; remove once craftcms/cms allows a fixed webonyx/graphql-php", "on-audit": false}
                 }
             }
         }
