@@ -1,6 +1,6 @@
 # Release Notes for Design Field
 
-## Unreleased
+## 2.0.0-beta.22 - 2026-12-19
 
 ### Changed
 - Pick with preview opens as wide as Craft lets a slideout be (all but a strip of the form), not at most 1440px: on a big screen the element gets the room.
