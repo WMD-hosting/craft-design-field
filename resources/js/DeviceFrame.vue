@@ -1,6 +1,8 @@
 <!--
   A page in a frame as wide as a real desktop, tablet or phone, scaled down to fit (never
-  up), with buttons for the width above it: the settings page's Preview tab and the pick
+  up), with buttons for the width above it. The desktop is 1280px at least and takes all the
+  room past that, so a big screen draws the page as wide as a big monitor shows it, not 1280px
+  beside an empty strip. The settings page's Preview tab and the pick
   screen's preview share it. A new address loads in a second, hidden frame and takes the
   shown one's place as soon as its page is there (parsed, its start-up scripts run and its
   stylesheets in; its pictures may still be coming), so a click never blanks the page; while
@@ -19,8 +21,9 @@ const props = defineProps({
     fill: {type: Number, default: 0},
 });
 
+// `grow`: as wide as the room, from `width` up.
 const sizes = [
-    {key: 'desktop', label: 'Desktop', width: 1280, height: 900},
+    {key: 'desktop', label: 'Desktop', width: 1280, height: 900, grow: true},
     {key: 'tablet', label: 'Tablet', width: 768, height: 1024},
     {key: 'mobile', label: 'Mobile', width: 375, height: 812},
 ];
@@ -29,8 +32,10 @@ const viewport = ref(null);
 const bar = ref(null);
 const available = ref(0);
 const barHeight = ref(0);
+// The frame's width, in the page's pixels.
+const width = computed(() => (size.value.grow ? Math.max(size.value.width, Math.floor(available.value)) : size.value.width));
 // Never scaled up: a wide screen shows a phone at its real size.
-const scale = computed(() => (available.value > 0 ? Math.min(1, available.value / size.value.width) : 1));
+const scale = computed(() => (available.value > 0 ? Math.min(1, available.value / width.value) : 1));
 // The viewport's height on the screen: what `fill` leaves under the bar (its 8px margin too), or the device's own.
 const shownHeight = computed(() => (props.fill > 0
     ? Math.max(240, props.fill - barHeight.value - 8)
@@ -145,13 +150,13 @@ onBeforeUnmount(() => {
           class="df-preview__size"
           :class="{'df-preview__size--on': option.key === size.key}"
           :aria-pressed="option.key === size.key ? 'true' : 'false'"
-          :title="`${option.width} × ${option.height}`"
+          :title="`${option.width}${option.grow ? '+' : ''} × ${option.height}`"
           @click="size = option"
         >
           {{ t(option.label) }}
         </button>
       </div>
-      <span class="df-preview__scale">{{ size.width }} px{{ scale < 1 ? ` · ${Math.round(scale * 100)}%` : '' }}</span>
+      <span class="df-preview__scale">{{ width }} px{{ scale < 1 ? ` · ${Math.round(scale * 100)}%` : '' }}</span>
       <slot name="bar" />
     </div>
     <div
@@ -170,7 +175,7 @@ onBeforeUnmount(() => {
         :src="frame.src"
         :tabindex="frame.ready || frames.length === 1 ? undefined : -1"
         :aria-hidden="frame.ready || frames.length === 1 ? undefined : 'true'"
-        :style="{width: `${size.width}px`, height: `${frameHeight}px`, transform: `scale(${scale})`}"
+        :style="{width: `${width}px`, height: `${frameHeight}px`, transform: `scale(${scale})`}"
         :ref="(element) => follow(frame.id, element)"
         @load="loaded(frame.id)"
       />

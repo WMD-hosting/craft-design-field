@@ -67,7 +67,9 @@ function pick(entry, event) {
 
     openSlideout(getCpUrl('design-field/pick', params), {
         opener: event.currentTarget,
-        width: 'min(90rem, 92vw)',
+        // As wide as Craft lets a slideout be (it keeps a strip of the form beside it): the bigger the screen, the
+        // wider the element can be drawn.
+        width: '100vw',
         onSaved: ({data}) => {
             if (typeof data?.key === 'string') {
                 apply({[entry.handle]: data.key});

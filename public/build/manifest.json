@@ -3,8 +3,8 @@
     "file": "assets/DeviceFrame-Butbw_tb.css",
     "src": "_DeviceFrame-Butbw_tb.css"
   },
-  "_DeviceFrame-CWcEAKr4.js": {
-    "file": "assets/DeviceFrame-CWcEAKr4.js",
+  "_DeviceFrame-C_qhwuJk.js": {
+    "file": "assets/DeviceFrame-C_qhwuJk.js",
     "name": "DeviceFrame",
     "css": [
       "assets/DeviceFrame-Butbw_tb.css"
@@ -42,19 +42,19 @@
     ]
   },
   "resources/js/PickFrameControl.vue": {
-    "file": "assets/PickFrameControl-Dssl8yNj.js",
+    "file": "assets/PickFrameControl-BLm4x93r.js",
     "name": "PickFrameControl",
     "src": "resources/js/PickFrameControl.vue",
     "isDynamicEntry": true,
     "imports": [
-      "_DeviceFrame-CWcEAKr4.js"
+      "_DeviceFrame-C_qhwuJk.js"
     ],
     "css": [
       "assets/PickFrameControl-BoiQLriM.css"
     ]
   },
   "resources/js/PresetsControl.vue": {
-    "file": "assets/PresetsControl-Ah59LMcI.js",
+    "file": "assets/PresetsControl-BvGfcaOA.js",
     "name": "PresetsControl",
     "src": "resources/js/PresetsControl.vue",
     "isDynamicEntry": true,
@@ -63,12 +63,12 @@
     ]
   },
   "resources/js/PreviewControl.vue": {
-    "file": "assets/PreviewControl-B5sh96L9.js",
+    "file": "assets/PreviewControl-CTh5il0u.js",
     "name": "PreviewControl",
     "src": "resources/js/PreviewControl.vue",
     "isDynamicEntry": true,
     "imports": [
-      "_DeviceFrame-CWcEAKr4.js",
+      "_DeviceFrame-C_qhwuJk.js",
       "resources/js/PresetsControl.vue",
       "resources/js/cp.ts"
     ],
@@ -104,7 +104,7 @@
     ]
   },
   "resources/js/cp.ts": {
-    "file": "assets/cp-CaBKosNo.js",
+    "file": "assets/cp-BxQCoW8R.js",
     "name": "cp",
     "src": "resources/js/cp.ts",
     "isEntry": true,

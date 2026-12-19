@@ -1,8 +1,8 @@
 <!--
   The `design-field:preview` Control (the settings page's Preview tab): the Design panel
   as editors get it, and beside it the block itself in a frame that loads again after each
-  change. The frame is as wide as a real desktop, tablet or phone and scaled down to fit,
-  so the block's breakpoints are the device's. On a narrow screen the frame goes under
+  change. The frame is as wide as a real desktop (all the room past 1280px), tablet or phone
+  and scaled down to fit, so the block's breakpoints are the device's. On a narrow screen the frame goes under
   the panel. Nothing is saved: the page it loads sets the choices for that render only.
 
   Make tile pictures (when the server sends `tiles`): each layout of the block loads in a

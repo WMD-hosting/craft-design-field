@@ -1,5 +1,11 @@
 # Release Notes for Design Field
 
+## Unreleased
+
+### Changed
+- Pick with preview opens as wide as Craft lets a slideout be (all but a strip of the form), not at most 1440px: on a big screen the element gets the room.
+- Desktop in the pick screen and on the settings page's Preview tab is 1280px at least and takes all the room past it, at its real size. A big screen drew the page at 1280px beside an empty strip; it now draws it as wide as a big monitor shows it. Below 1280px of room it is 1280px scaled down, as before, and the width shown beside the buttons is the one drawn.
+
 ## 2.0.0-beta.21 - 2026-12-17
 
 ### Added
